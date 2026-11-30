@@ -3,3 +3,6 @@ results/*_seq*/
 results/*.log
 __pycache__/
 .venv/
+.venv-hessian/
+results/timing/*_seq*/
+results/timing/*.log

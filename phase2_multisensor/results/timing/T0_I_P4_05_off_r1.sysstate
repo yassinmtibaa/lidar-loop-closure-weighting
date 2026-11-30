@@ -1,0 +1,9 @@
+2026-11-30T17:56:44+01:00
+cond=I plat=P4 cpus=2,4,6,8 threads=4 timing=off
+cpu2 governor=powersave epp=performance cur_khz=818241
+cpu4 governor=powersave epp=performance cur_khz=800000
+cpu6 governor=powersave epp=performance cur_khz=1693735
+cpu8 governor=powersave epp=performance cur_khz=799373
+no_turbo=0
+loadavg=12.83 25.98 25.27 1/2783 267640
+KISS_ICP_HESSIAN=0

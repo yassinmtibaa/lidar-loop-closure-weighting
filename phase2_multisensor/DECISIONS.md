@@ -850,3 +850,68 @@
   are renamed HX0-HX4 (HX0 shape, HX1 local accuracy, HX2 ATE vs identity, HX3 vs fixed, HX4 consistency). Wording,
   thresholds, gates and acceptance rule are unchanged.
 - H's accuracy runs (2 jobs in parallel, as registered) are separate from T's timing runs (one job at a time).
+
+## 2026-11-30: experiment H build, gates G1 and G2, experiment T instrumentation and gate T0 -> G1, G2, T0 MET
+Implementation and gates only. No H accuracy run and no T timing block has been run.
+
+### Build (environment changes)
+- New venv phase2_multisensor/.venv-hessian (uv, Python 3.12.15). The pipx kiss-icp / kiss-slam envs are untouched.
+  Rebuild: scripts/build_hessian_env.sh. Python packages pinned to the pipx kiss-slam env
+  (third_party/kiss_slam_hessian/requirements-hessian.txt, numpy 2.2.6, open3d 0.20.0); kiss-slam 0.0.2 and
+  map_closures 2.2.0 wheels from PyPI.
+- KISS-ICP v1.3.0 (git tag) built from source with scikit-build-core 0.12.2 (the generator of the PyPI wheel),
+  pybind11 3.1.0, gcc 15.2. System Eigen 3.4.0, TBB 2022.3, robin-map 1.4.1; Sophus 1.24.6 fetched by the build.
+- IMPLEMENTATION CHOICE (ours, found before any run): the Registration.cpp posted on #61 does not compile against any
+  released KISS-ICP (v1.1.0 to v1.3.0 and master checked). It is written for a different VoxelHashMap API
+  (GetClosestNeighbor(point, max_distance) returning an optional, Size()), apparently a fork, and its ICP loop also
+  differs (thread-local data association, block size 32). We therefore keep KISS-ICP 1.3.0's own ICP loop and add
+  only the snippet's post-convergence block verbatim (one more data association + J^T J at the converged pose,
+  divide by N, eigenvalues clamped at 1e-3), plus a one-line VoxelHashMap::Size() for fitness_. The returned pose is
+  unchanged by construction; G1 checks it. Patch: third_party/kiss_icp_hessian/kiss-icp-v1.3.0-hessian.patch.
+- Switches: KISS_ICP_HESSIAN=0 turns the Hessian computation off (T conditions I and W); default on.
+  KS_ODOM_INFO=hessian in the patched KISS-SLAM (third_party/kiss_slam_hessian/slam.py, hessian_info.py): per-frame
+  H_body = Ad_T^T H_map Ad_T, local-map factors by first-order propagation of H_body^-1 along the local trajectory
+  (ours), g2o half-angle conversion (rotation x4, cross x2). KS_ODOM_INFO=<6 diag values> and KS_CLOSURE_INFO keep
+  their 2.1 meaning. The Hessian time per scan is measured in C++ with std::chrono::steady_clock (same clock as
+  time.perf_counter_ns on Linux), since it runs inside AlignPointsToMap.
+
+### G2 frames (tests/test_hessian_frames.py, synthetic, Hessian from the compiled binding) -> MET
+- H_body from the adjoint vs J^T J / N from body-frame points: relative error 3.0e-11 (bound 1e-9). Without the
+  adjoint the error is 34, so the test separates the frames.
+- GTSAM BetweenFactorPose3 with to_gtsam(H_body): error equals 0.5 xi^T H xi to ~1e-12 relative for perturbations of
+  1e-4 and 1e-2. The g2o cost agrees to first order, and fusion/graph.info_g2o_to_gtsam(to_g2o(H)) returns
+  to_gtsam(H). The propagation matches a finite-difference Jacobian along a 5-step chain (1e-6). All 16 tests pass (13 old, 3 new).
+
+### G1 build (results/hessian_g1.csv, Hessian computed but unused) -> MET
+- Patched KISS-ICP pipeline, 3 tune sessions, 2 jobs in parallel: ATE, RPE100 and KITTI % equal
+  results/icp_baseline.csv at every printed digit on all 3 sessions (9.847329 / 4.609996 / 30.888730 m;
+  1.482 / 1.383 / 1.735 %). So I and W are reused from 2.1 as registered.
+- Wall time (2 jobs, AC power): 2012-01-15 26:01, 2012-04-29 12:10, 2012-08-04 13:10; peak RSS 0.22-0.29 GB.
+- A first G1 attempt on 2026-11-27 was killed when the laptop went into hybrid sleep at 09:58 (on battery; it had
+  slowed from ~13 to 3-6 frames/s per job). Not used. Since then long runs are started detached under
+  `systemd-inhibit --what=sleep:idle` (no sudo), on AC power only.
+
+### T instrumentation and platform (as registered in 2026-11-27)
+- Timed with time.perf_counter_ns in the patched slam.py / pipeline.py, only when KS_TIMING=<file> is set; written to
+  .jsonl after the run. Per scan: register_frame, rest of process_scan, generate_new_node burst, total, Hessian time.
+  Per local-map boundary: closer.compute, optimize_pose_graph (g2o iterations not exposed by the wrapper: time only).
+  Once per run: fine_grained_optimization. Peak RSS from /usr/bin/time -v. Runner: scripts/run_timing.sh; summary:
+  scripts/timing_summary.py.
+- Interpretation of "scans preloaded": each scan is loaded (dataloader) before its timer starts; the whole sequence is
+  not held in memory, which would dominate peak RSS (KITTI 05 is 5.2 GB). Disk speed is outside every timed event.
+- CPU: Intel i7-13650HX, 6 P-cores (CPUs 0-11, 2 threads each), 8 E-cores (CPUs 12-19). One thread per P-core,
+  CPU 0 avoided: P2 = CPUs 4,6; P4 = CPUs 2,4,6,8 (max 4.9 GHz on CPUs 4,6; 4.7 GHz on 2,8). The SMT siblings
+  (5,7,3,9) are left idle by us but cannot be isolated from other processes without root.
+- Governor powersave (intel_pstate active), turbo on (no_turbo=0), not changed (no sudo). EPP read balance_power on
+  2026-11-27 (on battery) and performance during T0 on 2026-11-30 (on AC): the desktop power profile sets it. It is
+  recorded per run in results/timing/<run>.sysstate. Limitation for the paper: no fixed frequency.
+- Only the laptop: no embedded board available (Yassine, 2026-11-30).
+
+### T0 instrumentation overhead (KITTI 05, P4, condition I, off/on interleaved, one at a time) -> MET
+- Wall time (s), off: 69.76, 62.95, 62.35 (mean 65.02); on: 65.77, 62.29, 62.48 (mean 63.51). Overhead -2.3%
+  (on faster), under the 2% bound. The first run (off_r1) is the slowest; it started 25 s after G1 ended (1-min
+  load average 12.8). Without the r1 pair: 62.65 vs 62.39 s, -0.4%. Either way accepted.
+- Peak RSS 1.21 GB in all 6 runs. KITTI metrics identical in all 6 runs (0.517 %, ATE 0.661 m).
+- Observed in the timed runs (not judged; T0 is not a T block): 2761 scans, per-scan median 16.1-16.3 ms,
+  p99 34.4-35.6 ms, max 253-260 ms, 0.58% of scans over 100 ms, 18 local-map bursts, 5 closures (optimization
+  0.29-0.34 ms median), fine_grained_optimization 0.039 s. Files: results/timing/T0_*.jsonl, T0_summary.csv.

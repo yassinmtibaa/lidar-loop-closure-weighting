@@ -1,0 +1,126 @@
+diff --git a/cpp/kiss_icp/core/Registration.cpp b/cpp/kiss_icp/core/Registration.cpp
+index 6bd1fb7..9c952cf 100644
+--- a/cpp/kiss_icp/core/Registration.cpp
++++ b/cpp/kiss_icp/core/Registration.cpp
+@@ -30,7 +30,9 @@
+ #include <tbb/parallel_reduce.h>
+ #include <tbb/task_arena.h>
+ 
++#include <Eigen/Eigenvalues>
+ #include <algorithm>
++#include <chrono>
+ #include <cmath>
+ #include <numeric>
+ #include <sophus/se3.hpp>
+@@ -162,6 +164,27 @@ Sophus::SE3d Registration::AlignPointsToMap(const std::vector<Eigen::Vector3d> &
+         // Termination criteria
+         if (dx.norm() < convergence_criterion_) break;
+     }
++    // ICP Gauss-Newton information at the converged pose. Block taken verbatim from the
++    // Registration.cpp posted on PRBonn/kiss-slam#61 (2026-11-14); see
++    // third_party/retro_slam_icp_hessian/. It does not change the returned pose.
++    if (compute_hessian_) {
++        const auto t0 = std::chrono::steady_clock::now();
++        const auto correspondences = DataAssociation(source, voxel_map, max_distance);
++        const auto &[JTJ, JTr] = BuildLinearSystem(correspondences, kernel_scale);
++        const Eigen::SelfAdjointEigenSolver<Eigen::Matrix6d> solver(JTJ / correspondences.size());
++        auto eigvals = solver.eigenvalues();
++        const auto eigvecs = solver.eigenvectors();
++        for (int i = 0; i < 6; ++i) {
++            if (eigvals(i) < 1e-3) {
++                eigvals(i) = 1e-3;
++            }
++        }
++        hessian_ = eigvecs * eigvals.asDiagonal() * eigvecs.transpose();
++        fitness_ = static_cast<double>(correspondences.size()) / static_cast<double>(voxel_map.Size());
++        hessian_time_ns_ = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                               std::chrono::steady_clock::now() - t0)
++                               .count();
++    }
+     // Spit the final transformation
+     return T_icp * initial_guess;
+ }
+diff --git a/cpp/kiss_icp/core/Registration.hpp b/cpp/kiss_icp/core/Registration.hpp
+index 7daaf50..9f4ec61 100644
+--- a/cpp/kiss_icp/core/Registration.hpp
++++ b/cpp/kiss_icp/core/Registration.hpp
+@@ -23,6 +23,7 @@
+ #pragma once
+ 
+ #include <Eigen/Core>
++#include <cstdint>
+ #include <sophus/se3.hpp>
+ #include <vector>
+ 
+@@ -42,5 +43,12 @@ struct Registration {
+     int max_num_iterations_;
+     double convergence_criterion_;
+     int max_num_threads_;
++
++    // ICP Gauss-Newton information (Retro-SLAM icp-hessian, PRBonn/kiss-slam#61), computed after
++    // convergence when compute_hessian_ is true; left unchanged when the map is empty.
++    bool compute_hessian_ = true;
++    Eigen::Matrix<double, 6, 6> hessian_ = Eigen::Matrix<double, 6, 6>::Identity();
++    double fitness_ = 0.0;
++    int64_t hessian_time_ns_ = 0;
+ };
+ }  // namespace kiss_icp
+diff --git a/cpp/kiss_icp/core/VoxelHashMap.hpp b/cpp/kiss_icp/core/VoxelHashMap.hpp
+index 48a7c9d..badb2a9 100644
+--- a/cpp/kiss_icp/core/VoxelHashMap.hpp
++++ b/cpp/kiss_icp/core/VoxelHashMap.hpp
+@@ -43,6 +43,7 @@ struct VoxelHashMap {
+ 
+     inline void Clear() { map_.clear(); }
+     inline bool Empty() const { return map_.empty(); }
++    inline size_t Size() const { return map_.size(); }
+     void Update(const std::vector<Eigen::Vector3d> &points, const Eigen::Vector3d &origin);
+     void Update(const std::vector<Eigen::Vector3d> &points, const Sophus::SE3d &pose);
+     void AddPoints(const std::vector<Eigen::Vector3d> &points);
+diff --git a/python/kiss_icp/pybind/kiss_icp_pybind.cpp b/python/kiss_icp/pybind/kiss_icp_pybind.cpp
+index ab1c143..bc77af5 100644
+--- a/python/kiss_icp/pybind/kiss_icp_pybind.cpp
++++ b/python/kiss_icp/pybind/kiss_icp_pybind.cpp
+@@ -103,7 +103,11 @@ PYBIND11_MODULE(kiss_icp_pybind, m) {
+                     .matrix();
+             },
+             "points"_a, "voxel_map"_a, "initial_guess"_a, "max_correspondance_distance"_a,
+-            "kernel"_a);
++            "kernel"_a)
++        .def_readwrite("_compute_hessian", &Registration::compute_hessian_)
++        .def_readonly("_hessian", &Registration::hessian_)
++        .def_readonly("_fitness", &Registration::fitness_)
++        .def_readonly("_hessian_time_ns", &Registration::hessian_time_ns_);
+ 
+     // AdaptiveThreshold bindings
+     py::class_<AdaptiveThreshold> adaptive_threshold(m, "_AdaptiveThreshold", "Don't use this");
+diff --git a/python/kiss_icp/registration.py b/python/kiss_icp/registration.py
+index 65282df..6bca2e5 100644
+--- a/python/kiss_icp/registration.py
++++ b/python/kiss_icp/registration.py
+@@ -20,6 +20,8 @@
+ # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ # SOFTWARE.
++import os
++
+ import numpy as np
+ 
+ from kiss_icp.config.parser import KISSConfig
+@@ -47,6 +49,16 @@ class Registration:
+             convergence_criterion=convergence_criterion,
+             max_num_threads=max_num_threads,
+         )
++        # ICP-Hessian (experiment H): on unless KISS_ICP_HESSIAN=0
++        self._registration._compute_hessian = os.environ.get("KISS_ICP_HESSIAN", "1") != "0"
++
++    @property
++    def hessian(self) -> np.ndarray:
++        return np.array(self._registration._hessian)
++
++    @property
++    def hessian_time_ns(self) -> int:
++        return self._registration._hessian_time_ns
+ 
+     def align_points_to_map(
+         self,

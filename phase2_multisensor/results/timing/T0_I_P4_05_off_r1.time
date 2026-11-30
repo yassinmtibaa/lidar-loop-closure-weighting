@@ -1,0 +1,23 @@
+	Command being timed: "taskset -c 2,4,6,8 .venv-hessian/bin/kiss_slam_pipeline --dataloader kitti --sequence 05 /home/yassine/lidar_loop/phase2_multisensor/../data/kitti/dataset --config /tmp/timing_T0_I_P4_05_off_r1_aQxO.yaml"
+	User time (seconds): 136.48
+	System time (seconds): 3.36
+	Percent of CPU this job got: 200%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:09.76
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1238392
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 1281
+	Minor (reclaiming a frame) page faults: 403288
+	Voluntary context switches: 46663
+	Involuntary context switches: 62293
+	Swaps: 0
+	File system inputs: 10955912
+	File system outputs: 44888
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

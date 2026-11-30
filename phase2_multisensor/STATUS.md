@@ -1,14 +1,18 @@
 # Status (update at the end of every session)
 
-**Last update:** 2026-11-27
+**Last update:** 2026-11-30
 **Current phase:** 2.4 tune-session sweep, L subsets done on the laptop; the rest needs the supercomputer
 **Done:** structure, dataset choice (NCLT), smoke test (ATE 0.17% of path), split fixed, 2.1 predictions
 written, tune + validation sessions unpacked.
 
 ## Next action
 0. 2026-11-27: target = Springer Real-Time Systems special issue (deadline 2026-12-31). Experiment T (timing)
-   registered and experiment H finalized in DECISIONS 2026-11-27. Next: build H (G1, G2), instrument timing (gate T0),
-   then run H and T on the laptop. Nothing run yet.
+   registered and experiment H finalized in DECISIONS 2026-11-27.
+   DONE 2026-11-30 (DECISIONS 2026-11-30): H build in .venv-hessian (KISS-ICP 1.3.0 + only the snippet's Hessian
+   block: the posted file targets a forked KISS-ICP API), gates G1 MET (baseline reproduced at every digit),
+   G2 MET (3.0e-11), timing instrumentation, gate T0 MET (-2.3%). Cores P2 = 4,6; P4 = 2,4,6,8.
+   NEXT: experiment H runs (HX0, HX4 KISS-ICP passes; 9 KISS-SLAM H runs, 2 jobs), then T blocks (one job at a
+   time). Laptop on AC, runs detached under systemd-inhibit (the 2026-11-27 attempt died in hybrid sleep).
 1. `pipx inject kiss-slam scipy` (the NCLT loader needs it in the KISS-SLAM env too).
 2. DONE: KISS-ICP baseline (ATE 0.13 / 0.15 / 0.57% of path), see DECISIONS.
 3. DONE: KISS-SLAM default x3. P2.1a met, P2.1b mostly, P2.1c not met; SLAM noise large (see DECISIONS).
@@ -75,6 +79,8 @@ All 9 sessions are on disk. Test sessions were run once (2026-10-25); never reru
 - Use *_kitti.txt with evo; KISS-ICP's TUM timestamps on NCLT are frame indices.
 - ~37 frames/s KISS-ICP on NCLT: 2012-01-15 (33.6k scans) ~15 min.
 - KISS-SLAM in this machine is the patched one: KS_ODOM_INFO / KS_CLOSURE_INFO env vars, unset = original.
+- Experiments H/T use phase2_multisensor/.venv-hessian (scripts/build_hessian_env.sh): KISS_ICP_HESSIAN=0 switches
+  the Hessian off, KS_ODOM_INFO=hessian uses it, KS_TIMING=<file.jsonl> times events. Runner: scripts/run_timing.sh.
 
 ## Open questions
 - Bako Motors role and the 92% figure for the CV (applications, separate).
