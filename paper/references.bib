@@ -1,0 +1,183 @@
+% References for the Real-Time Systems submission. Ported from docs/report/report.tex (2026-11-27).
+% TODO before submission: add DOIs (journal asks for full DOI links) and check every author list.
+
+@inproceedings{geiger2012kitti,
+  author    = {Geiger, Andreas and Lenz, Philip and Urtasun, Raquel},
+  title     = {Are we ready for autonomous driving? {The KITTI} vision benchmark suite},
+  booktitle = {Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year      = {2012}
+}
+
+@article{vizzo2023kissicp,
+  author  = {Vizzo, Ignacio and Guadagnino, Tiziano and Mersch, Benedikt and Wiesmann, Louis and Behley, Jens and Stachniss, Cyrill},
+  title   = {{KISS-ICP}: In defense of point-to-point {ICP} -- simple, accurate, and robust registration if done the right way},
+  journal = {IEEE Robotics and Automation Letters},
+  year    = {2023},
+  note    = {arXiv:2209.15397}
+}
+
+@inproceedings{guadagnino2025kissslam,
+  author    = {Guadagnino, Tiziano and Mersch, Benedikt and Gupta, Saurabh and Vizzo, Ignacio and Grisetti, Giorgio and Stachniss, Cyrill},
+  title     = {{KISS-SLAM}: A simple, robust, and accurate {3D LiDAR SLAM} system with enhanced generalization capabilities},
+  booktitle = {Proceedings of the IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
+  year      = {2025},
+  note      = {arXiv:2503.12660}
+}
+
+@article{gupta2026mapclosures,
+  author  = {Gupta, Saurabh and Guadagnino, Tiziano and Mersch, Benedikt and Vizzo, Ignacio and Stachniss, Cyrill},
+  title   = {Efficiently closing loops in {LiDAR}-based {SLAM} using point cloud density maps},
+  journal = {International Journal of Robotics Research},
+  year    = {2026},
+  note    = {arXiv:2501.07399}
+}
+
+@misc{gupta2026retroslam,
+  author = {Gupta, Saurabh and Trekel, Niklas and Wiesmann, Louis and Stachniss, Cyrill},
+  title  = {Improving map consistency in graph-based {LiDAR SLAM} through information-aware odometry and retroactive loop closure},
+  year   = {2026},
+  note   = {arXiv:2607.13516}
+}
+
+@inproceedings{kummerle2011g2o,
+  author    = {K{\"u}mmerle, Rainer and Grisetti, Giorgio and Strasdat, Hauke and Konolige, Kurt and Burgard, Wolfram},
+  title     = {g2o: A general framework for graph optimization},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2011}
+}
+
+@misc{dellaert2024gtsam,
+  author = {Dellaert, Frank and {GTSAM contributors}},
+  title  = {{GTSAM}},
+  year   = {2024},
+  note   = {\url{https://github.com/borglab/gtsam}, version 4.3.0}
+}
+
+@article{rosen2019sesync,
+  author  = {Rosen, David M. and Carlone, Luca and Bandeira, Afonso S. and Leonard, John J.},
+  title   = {{SE-Sync}: A certifiably correct algorithm for synchronization over the special {Euclidean} group},
+  journal = {International Journal of Robotics Research},
+  year    = {2019},
+  note    = {arXiv:1612.07386}
+}
+
+@inproceedings{huang2010linear,
+  author    = {Huang, S. and Lai, Y. and Frese, U. and Dissanayake, G.},
+  title     = {How far is {SLAM} from a linear least squares problem?},
+  booktitle = {Proceedings of the IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
+  year      = {2010}
+}
+
+@inproceedings{zhang2016degeneracy,
+  author    = {Zhang, Ji and Kaess, Michael and Singh, Sanjiv},
+  title     = {On degeneracy of optimization-based state estimation problems},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2016}
+}
+
+@inproceedings{shan2020liosam,
+  author    = {Shan, Tixiao and Englot, Brendan and Meyers, Drew and Wang, Wei and Ratti, Carlo and Rus, Daniela},
+  title     = {{LIO-SAM}: Tightly-coupled lidar inertial odometry via smoothing and mapping},
+  booktitle = {Proceedings of the IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
+  year      = {2020},
+  note      = {Factor weights from \url{https://github.com/TixiaoShan/LIO-SAM}}
+}
+
+@inproceedings{hess2016cartographer,
+  author    = {Hess, Wolfgang and Kohler, Damon and Rapp, Holger and Andor, Daniel},
+  title     = {Real-time loop closure in {2D LIDAR SLAM}},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2016},
+  note      = {Weights from \url{https://github.com/cartographer-project/cartographer}}
+}
+
+@article{koide2019hdl,
+  author  = {Koide, Kenji and Miura, Jun and Menegatti, Emanuele},
+  title   = {A portable three-dimensional {LIDAR}-based system for long-term and wide-area people behavior measurement},
+  journal = {International Journal of Advanced Robotic Systems},
+  year    = {2019},
+  note    = {Code: \url{https://github.com/koide3/hdl_graph_slam}}
+}
+
+@inproceedings{censi2007icp,
+  author    = {Censi, Andrea},
+  title     = {An accurate closed-form estimate of {ICP}'s covariance},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2007}
+}
+
+@inproceedings{brossard2020icp,
+  author    = {Brossard, Martin and Bonnabel, Silv{\`e}re and Barrau, Axel},
+  title     = {A new approach to {3D ICP} covariance estimation},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2020},
+  note      = {arXiv:1909.05722}
+}
+
+@inproceedings{landry2019cello,
+  author    = {Landry, David and Pomerleau, Fran{\c{c}}ois and Gigu{\`e}re, Philippe},
+  title     = {{CELLO-3D}: Estimating the covariance of {ICP} in the real world},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2019},
+  note      = {arXiv:1810.01470}
+}
+
+@misc{ronning2026scoring,
+  author = {R{\o}nning, O. and Saqib, U. and W{\k{a}}sowski, A.},
+  title  = {You should be properly scoring your odometry},
+  year   = {2026},
+  note   = {arXiv:2609.25900}
+}
+
+@inproceedings{sunderhauf2012switchable,
+  author    = {S{\"u}nderhauf, Niko and Protzel, Peter},
+  title     = {Switchable constraints for robust pose graph {SLAM}},
+  booktitle = {Proceedings of the IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
+  year      = {2012}
+}
+
+@inproceedings{agarwal2013dcs,
+  author    = {Agarwal, Pratik and Tipaldi, Gian Diego and Spinello, Luciano and Stachniss, Cyrill and Burgard, Wolfram},
+  title     = {Robust map optimization using dynamic covariance scaling},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2013}
+}
+
+@article{yang2020gnc,
+  author  = {Yang, Heng and Antonante, Pasquale and Tzoumas, Vasileios and Carlone, Luca},
+  title   = {Graduated non-convexity for robust spatial perception: From non-minimal solvers to global outlier rejection},
+  journal = {IEEE Robotics and Automation Letters},
+  year    = {2020},
+  note    = {arXiv:1909.08605}
+}
+
+@misc{grupp2017evo,
+  author = {Grupp, Michael},
+  title  = {evo: {Python} package for the evaluation of odometry and {SLAM}},
+  year   = {2017},
+  note   = {\url{https://github.com/MichaelGrupp/evo}}
+}
+
+@misc{qiu2024macvo,
+  author = {Qiu, Y. and Chen, Y. and Zhang, Z. and Wang, W. and Scherer, S.},
+  title  = {{MAC-VO}: Metrics-aware covariance for learning-based stereo visual odometry},
+  year   = {2024},
+  note   = {arXiv:2409.09479}
+}
+
+@misc{zhao2024superloc,
+  author = {Zhao, S. and Zhu, H. and Gao, Y. and Kim, B. and Qiu, Y. and Johnson, A. M. and Scherer, S.},
+  title  = {{SuperLoc}: The key to robust {LiDAR}-inertial localization lies in predicting alignment risks},
+  year   = {2024},
+  note   = {arXiv:2412.02901}
+}
+
+@article{carlevaris2016nclt,
+  author  = {Carlevaris-Bianco, Nicholas and Ushani, Arash K. and Eustice, Ryan M.},
+  title   = {University of {Michigan North Campus} long-term vision and {LiDAR} dataset},
+  journal = {International Journal of Robotics Research},
+  volume  = {35},
+  number  = {9},
+  pages   = {1023--1035},
+  year    = {2016}
+}
