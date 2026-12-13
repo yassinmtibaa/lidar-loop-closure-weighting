@@ -974,3 +974,6 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   exited at once with "bad condition" (no run started, no .time written) and the driver went straight on to the pipx
   reference for KITTI 00, out of the registered order. Killed after ~1 min; its files moved to
   results/timing/aborted_2026-12-13/ and not used. Fix: `local c`. Restarted 14:32 with T_I_P2_00_r1.
+- 2026-12-13 14:36: T paused at Yassine's request. Done and kept: T_I_P2_00_r1 (3:47.55 wall, 1.27 GB). T_W_P2_00_r1 was
+  killed mid-run; its files are in results/timing/aborted_2026-12-13/ and not used (it reruns on resume).
+  Resume: `rm results/timing/STOP`, then relaunch run_timing_blocks.sh detached under systemd-inhibit (it skips done runs).
