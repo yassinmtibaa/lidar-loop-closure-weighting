@@ -28,7 +28,9 @@ sed -e "s|^out_dir:.*|out_dir: $OUT/${NAME}_seq$SEQ|" -e "s|max_num_threads: 0|m
   for c in ${CPUS//,/ }; do
     echo "cpu$c governor=$(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_governor)" \
       "epp=$(cat /sys/devices/system/cpu/cpu$c/cpufreq/energy_performance_preference)" \
-      "cur_khz=$(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_cur_freq)"
+      "cur_khz=$(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_cur_freq)" \
+      "min_khz=$(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_min_freq)" \
+      "max_khz=$(cat /sys/devices/system/cpu/cpu$c/cpufreq/scaling_max_freq)"
   done
   echo "no_turbo=$(cat /sys/devices/system/cpu/intel_pstate/no_turbo)"
   echo "loadavg=$(cat /proc/loadavg)"

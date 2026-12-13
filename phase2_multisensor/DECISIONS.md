@@ -930,3 +930,9 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   run OK, not a result). CPU frequency still NOT pinned (no sudo): governor powersave, turbo on, as logged 2026-11-30.
 - Background load at start: a desktop VM (qemu, ~4 GB RSS, ~20% of one CPU) and Firefox were running, load average
   ~1.7. Logged per T run in its .sysstate (loadavg). Not a user job pinned to our cores, but not "no other load" either.
+- 2026-12-13 (before any T block): Yassine allowed the root change, so T runs at a FIXED frequency, as the 2026-11-27
+  entry allows: turbo off (no_turbo=1), CPUs 2,4,6,8 governor performance, min = max = 2.6 GHz (the base frequency;
+  the highest frequency every P2/P4 core can hold without turbo). Our choice of value. Set with
+  `sudo scripts/pin_freq.sh` (undo: `sudo scripts/pin_freq.sh undo`); lost on reboot, so run_timing_blocks.sh waits
+  before each run until the pin is in place, and every .sysstate now records min_khz and max_khz. T0 (2026-11-30) ran
+  at turbo; it was a relative overhead gate and is not rerun. T latencies will be higher than T0's (2.6 vs up to 4.9 GHz).

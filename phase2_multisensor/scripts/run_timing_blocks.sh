@@ -4,7 +4,7 @@
 # (r1 I,W,H; r2 W,H,I; r3 H,I,W) so slow drift (thermal, background load) does not line up with one condition.
 # Plus the build reference: the pipx 2.1 env, condition I, timing off, once per sequence at P4.
 # Resumable: a run whose .time exists is skipped. Stops before the next run if results/timing/STOP exists.
-# A run starts only on AC power. usage: ./scripts/run_timing_blocks.sh   (detached, under systemd-inhibit)
+# A run starts only on AC power and with the CPU frequency pinned. usage: ./scripts/run_timing_blocks.sh   (detached, under systemd-inhibit)
 cd "$(dirname "$0")/.."
 ROOT=$PWD; OUT=$ROOT/results/timing
 waitac() {
@@ -14,6 +14,25 @@ waitac() {
     sleep 30
   done
   [ $said = 1 ] && echo "RESUMED_AC $(date -Is)"
+  return 0
+}
+# Fixed frequency (DECISIONS 2026-12-13): turbo off, CPUs 2,4,6,8 governor performance, min = max = 2.6 GHz (base).
+# Set by Yassine with sudo (scripts/pin_freq.sh); a run waits until the pin is in place (it is lost on reboot).
+pinned() {
+  [ "$(cat /sys/devices/system/cpu/intel_pstate/no_turbo)" = 1 ] || return 1
+  for c in 2 4 6 8; do
+    local d=/sys/devices/system/cpu/cpu$c/cpufreq
+    [ "$(cat $d/scaling_governor)" = performance ] && [ "$(cat $d/scaling_min_freq)" = 2600000 ] \
+      && [ "$(cat $d/scaling_max_freq)" = 2600000 ] || return 1
+  done
+}
+waitpin() {
+  local said=0
+  until pinned; do
+    [ $said = 0 ] && echo "PAUSED_NOT_PINNED $(date -Is) before $1" && said=1
+    sleep 30
+  done
+  [ $said = 1 ] && echo "RESUMED_PINNED $(date -Is)"
   return 0
 }
 ref() {  # pipx kiss-slam, condition I, pinned to P4, timing off
@@ -44,13 +63,13 @@ for spec in kitti:00 kitti:05 kitti:08 nclt:2012-04-29 nclt:2012-08-04 nclt:2012
         name=T_${c}_${plat}_${short}_r$r
         [ -e "$OUT/$name.time" ] && continue
         [ -e "$OUT/STOP" ] && { echo "STOPPED $(date -Is) before $name"; exit 0; }
-        waitac "$name"
+        waitac "$name"; waitpin "$name"
         echo "$(date -Is) $(scripts/run_timing.sh "$name" "$c" "$plat" "$dl" "$seq" on 2>&1 | tail -1)"
       done
     done
   done
   [ -e "$OUT/STOP" ] && { echo "STOPPED $(date -Is) before Tref $seq"; exit 0; }
-  waitac "Tref_$seq"
+  waitac "Tref_$seq"; waitpin "Tref_$seq"
   echo "$(date -Is) $(ref "$dl" "$seq")"
 done
 echo "T ALLDONE $(date -Is)"
