@@ -949,3 +949,28 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   No change to the clamp: H is untuned, as registered.
 - HX4 median NEES (state dim 6, Sigma = H_body^-1): 0.294 / 0.455 / 0.322 (means 0.54 / 0.74 / 0.62), all < 0.6:
   MET (under-confident, as predicted).
+
+## 2026-12-13: experiment H, KISS-SLAM runs -> HX1 NOT MET, HX2 MET, HX3 NOT MET; H NOT better than I or W
+- 9 runs KS_ODOM_INFO=hessian (results/slam_hessian_r1..3.csv, scripts/eval.sh), 2 jobs, AC, all exit 0, wall
+  17 / 20 / 37 min per run (04-29 / 08-04 / 01-15), peak RSS 1.7-2.2 GB. I and W reused from 2.1 (G1 met).
+- KITTI % (r1, r2, r3)            I                       W                       H
+  2012-01-15                      1.397 1.397 1.395       1.413 1.391 1.373       1.595 1.660 1.590
+  2012-04-29                      1.474 1.437 1.415       1.403 1.408 1.398       1.428 1.431 1.425
+  2012-08-04                      1.775 1.638 1.887       1.666 1.762 1.748       1.940 1.709 1.929
+- ATE m                           I                       W                       H
+  2012-01-15                      3.085 2.610 2.317       3.083 2.709 2.713       3.062 2.966 3.377
+  2012-04-29                      6.368 2.136 2.014       1.996 1.898 1.735       2.182 2.191 2.110
+  2012-08-04                      3.735 2.919 5.961       2.601 5.416 5.321       3.663 3.153 5.406
+- Range rule: H vs I: KITTI worse beyond noise on 2012-01-15 (1.590-1.660 vs 1.395-1.397), within noise on the other two;
+  ATE within noise on all three. H vs W: KITTI worse on 2012-01-15 and 2012-04-29, ATE worse on 2012-04-29
+  (2.110-2.191 vs 1.735-1.996); 2012-08-04 within noise on both.
+- HX1 (H worse KITTI than I on >= 2 of 3): 1 of 3 -> NOT MET. HX2 (ATE vs I within noise on >= 2 of 3): 3 of 3 -> MET.
+  HX3 (H vs W within noise on both metrics on >= 2 of 3): 1 of 3 -> NOT MET (H is worse than W where it differs).
+- Acceptance: H beats I nowhere and is worse on one session -> "not better than identity". H beats W nowhere ->
+  "not better than W". So no validation entry, and no variant (scaled H, other clamp) without a new entry labelled tuned.
+
+## 2026-12-13: T driver bug, first T start discarded (implementation only)
+- run_timing_blocks.sh's pin check reused the loop variable `c` (CPU numbers) and overwrote the condition, so every T run
+  exited at once with "bad condition" (no run started, no .time written) and the driver went straight on to the pipx
+  reference for KITTI 00, out of the registered order. Killed after ~1 min; its files moved to
+  results/timing/aborted_2026-12-13/ and not used. Fix: `local c`. Restarted 14:32 with T_I_P2_00_r1.

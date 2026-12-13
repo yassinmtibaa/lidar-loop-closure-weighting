@@ -19,6 +19,7 @@ waitac() {
 # Fixed frequency (DECISIONS 2026-12-13): turbo off, CPUs 2,4,6,8 governor performance, min = max = 2.6 GHz (base).
 # Set by Yassine with sudo (scripts/pin_freq.sh); a run waits until the pin is in place (it is lost on reboot).
 pinned() {
+  local c
   [ "$(cat /sys/devices/system/cpu/intel_pstate/no_turbo)" = 1 ] || return 1
   for c in 2 4 6 8; do
     local d=/sys/devices/system/cpu/cpu$c/cpufreq
