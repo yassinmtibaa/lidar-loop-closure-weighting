@@ -915,3 +915,18 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Observed in the timed runs (not judged; T0 is not a T block): 2761 scans, per-scan median 16.1-16.3 ms,
   p99 34.4-35.6 ms, max 253-260 ms, 0.58% of scans over 100 ms, 18 local-map bursts, 5 closures (optimization
   0.29-0.34 ms median), fine_grained_optimization 0.039 s. Files: results/timing/T0_*.jsonl, T0_summary.csv.
+
+## 2026-12-13: experiment H main runs and experiment T blocks started (implementation only, nothing judged)
+- The H main run scheduled for 2026-12-01 never ran: the AC gate paused it (laptop on battery) and the process later
+  died (results/hessian_main_aborted_2026-12-01.out). No H output existed. Restarted 2026-12-13 12:02 on AC power.
+- Driver: scripts/run_HT.sh, detached under `systemd-inhibit --what=sleep:idle` (no sudo): scripts/run_hessian_main.sh
+  (3 patched KISS-ICP passes for HX0/HX4, then 9 KISS-SLAM KS_ODOM_INFO=hessian runs, 2 jobs at a time, as registered),
+  then scripts/run_timing_blocks.sh (T, one job at a time).
+- T run order (ours, fixed before any T block): KITTI 00, 05, 08, then NCLT 2012-04-29, 2012-08-04, 2012-01-15; per
+  sequence P2 then P4; condition order rotated per run (r1 I,W,H; r2 W,H,I; r3 H,I,W). Build reference (pipx 2.1 env,
+  condition I, timing off, P4) once per sequence after its blocks. Every T run waits for AC power; resumable (runs with
+  a .time file are skipped); `touch results/timing/STOP` stops it before the next run.
+- Environment unchanged since 2026-11-30 (check_env.sh --smoke passed 2026-12-13; .venv-hessian 200-frame pass smoke
+  run OK, not a result). CPU frequency still NOT pinned (no sudo): governor powersave, turbo on, as logged 2026-11-30.
+- Background load at start: a desktop VM (qemu, ~4 GB RSS, ~20% of one CPU) and Firefox were running, load average
+  ~1.7. Logged per T run in its .sysstate (loadavg). Not a user job pinned to our cores, but not "no other load" either.
