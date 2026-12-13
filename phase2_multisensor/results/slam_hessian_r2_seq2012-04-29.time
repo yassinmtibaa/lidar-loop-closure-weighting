@@ -1,0 +1,23 @@
+	Command being timed: ".venv-hessian/bin/kiss_slam_pipeline --dataloader nclt --config /tmp/slam_hessian_r2_2012-04-29_4aKS.yaml /home/yassine/lidar_loop/phase2_multisensor/data/nclt/2012-04-29"
+	User time (seconds): 8656.79
+	System time (seconds): 225.84
+	Percent of CPU this job got: 865%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 17:06.61
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1803680
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 708083
+	Voluntary context switches: 1618848
+	Involuntary context switches: 74831250
+	Swaps: 0
+	File system inputs: 10507352
+	File system outputs: 157968
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

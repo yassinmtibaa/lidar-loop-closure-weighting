@@ -1,0 +1,2 @@
+Terminated                 scripts/run_timing_blocks.sh > results/timing/T_blocks.out 2>&1
+./scripts/run_HT.sh failed with exit status 143.

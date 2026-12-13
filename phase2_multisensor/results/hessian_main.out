@@ -1,0 +1,14 @@
+START 2026-12-13T12:02:15+01:00
+pass 2012-04-29 done 2026-12-13T12:18:06+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 15:51.67;	Exit status: 0;
+pass 2012-08-04 done 2026-12-13T12:38:23+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 20:16.38;	Exit status: 0;
+pass 2012-01-15 done 2026-12-13T12:39:16+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 37:00.98;	Exit status: 0;
+slam r1 2012-04-29 done 2026-12-13T12:56:18+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 17:02.62;	Maximum resident set size (kbytes): 1764968;	Exit status: 0;
+slam r1 2012-08-04 done 2026-12-13T13:16:55+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 20:36.37;	Maximum resident set size (kbytes): 1740832;	Exit status: 0;
+slam r1 2012-01-15 done 2026-12-13T13:17:15+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 37:59.08;	Maximum resident set size (kbytes): 2168640;	Exit status: 0;
+slam r2 2012-04-29 done 2026-12-13T13:34:21+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 17:06.61;	Maximum resident set size (kbytes): 1803680;	Exit status: 0;
+slam r2 2012-01-15 done 2026-12-13T13:54:05+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 37:10.13;	Maximum resident set size (kbytes): 2153948;	Exit status: 0;
+slam r2 2012-08-04 done 2026-12-13T13:54:14+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 19:52.51;	Maximum resident set size (kbytes): 1741540;	Exit status: 0;
+slam r3 2012-04-29 done 2026-12-13T14:11:06+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 16:52.19;	Maximum resident set size (kbytes): 1800484;	Exit status: 0;
+slam r3 2012-08-04 done 2026-12-13T14:31:01+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 19:54.32;	Maximum resident set size (kbytes): 1769880;	Exit status: 0;
+slam r3 2012-01-15 done 2026-12-13T14:31:09+01:00 	Elapsed (wall clock) time (h:mm:ss or m:ss): 37:03.73;	Maximum resident set size (kbytes): 2150512;	Exit status: 0;
+ALLDONE 2026-12-13T14:31:09+01:00
