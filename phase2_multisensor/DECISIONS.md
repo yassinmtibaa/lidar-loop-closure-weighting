@@ -936,3 +936,16 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   `sudo scripts/pin_freq.sh` (undo: `sudo scripts/pin_freq.sh undo`); lost on reboot, so run_timing_blocks.sh waits
   before each run until the pin is in place, and every .sysstate now records min_khz and max_khz. T0 (2026-11-30) ran
   at turbo; it was a relative overhead gate and is not rerun. T latencies will be higher than T0's (2.6 vs up to 4.9 GHz).
+
+## 2026-12-13: experiment H, HX0 and HX4 (patched KISS-ICP passes, no SLAM) -> HX0 NOT MET (clamp), HX4 MET
+- Passes (results/hessian_pass_<seq>.time committed; .log and .npz on the laptop only (gitignored), 2 jobs, AC): 2012-01-15 37:01, 2012-04-29 15:52, 2012-08-04 20:16;
+  exit 0. Script: scripts/hessian_shape.py -> results/hessian_shape.csv.
+- HX0 ratio trace(rot)/trace(trans) of H_body, median over frames: 713.7 / 710.3 / 581.5 (5-95%: 315-1085, 419-968,
+  274-870). Inside [50, 1000] on every session. Clamp share: 31.7% / 11.0% / 43.1% of frames, registered bound < 1%.
+  HX0 is NOT MET as worded (the clamp part fails on all three sessions; the ratio part holds).
+- Where the clamp binds (checked once, not changed): the clamped eigenvector is the map-frame vertical translation
+  (mean |component| 0.99-1.00 on z) on 2012-04-29 and 2012-08-04. Counting "<= 1e-3" includes values a hair below
+  1e-3 from the eigen-reconstruction round-off; exact-1e-3 alone is lower (7.7% / 23.4%) but still far above 1%.
+  No change to the clamp: H is untuned, as registered.
+- HX4 median NEES (state dim 6, Sigma = H_body^-1): 0.294 / 0.455 / 0.322 (means 0.54 / 0.74 / 0.62), all < 0.6:
+  MET (under-confident, as predicted).

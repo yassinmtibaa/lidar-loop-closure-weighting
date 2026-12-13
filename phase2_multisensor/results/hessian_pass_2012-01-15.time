@@ -1,0 +1,23 @@
+	Command being timed: ".venv-hessian/bin/python -W ignore scripts/hessian_pass.py 2012-01-15 results/hessian_pass_2012-01-15.npz"
+	User time (seconds): 19608.54
+	System time (seconds): 489.96
+	Percent of CPU this job got: 904%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 37:00.98
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 261356
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 253478
+	Voluntary context switches: 4606667
+	Involuntary context switches: 190490111
+	Swaps: 0
+	File system inputs: 28282000
+	File system outputs: 24240
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

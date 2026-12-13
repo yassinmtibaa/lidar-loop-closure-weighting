@@ -6,3 +6,4 @@ __pycache__/
 .venv-hessian/
 results/timing/*_seq*/
 results/timing/*.log
+results/hessian_pass_*.npz

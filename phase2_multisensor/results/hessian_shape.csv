@@ -1,0 +1,4 @@
+pass,frames,hx0_median_ratio,hx0_p5,hx0_p95,clamp_pct,hx4_nees_median,hx4_nees_mean,hx4_frames
+hessian_pass_2012-01-15.npz,33462,713.7,315.0,1084.8,31.746,0.2936,0.5438,33462
+hessian_pass_2012-04-29.npz,12961,710.3,418.7,967.8,11.033,0.4553,0.7388,12961
+hessian_pass_2012-08-04.npz,24013,581.5,274.1,870.0,43.085,0.3222,0.6162,24013
