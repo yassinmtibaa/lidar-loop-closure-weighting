@@ -977,3 +977,6 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - 2026-12-13 14:36: T paused at Yassine's request. Done and kept: T_I_P2_00_r1 (3:47.55 wall, 1.27 GB). T_W_P2_00_r1 was
   killed mid-run; its files are in results/timing/aborted_2026-12-13/ and not used (it reruns on resume).
   Resume: `rm results/timing/STOP`, then relaunch run_timing_blocks.sh detached under systemd-inhibit (it skips done runs).
+- 2026-12-16: T resumed 18:11 after a reboot (pin re-applied by Yassine, 18:15). Paused again at Yassine's request
+  19:29: KITTI 00 complete (18 runs + Tref), KITTI 05 P2 8 of 9 runs. T_I_P2_05_r3 killed mid-run; its files in
+  results/timing/aborted_2026-12-13/, not used (reruns on resume).
