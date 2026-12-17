@@ -987,7 +987,7 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   results/timing/T_judge_partial.txt. Final verdicts after all 6 sequences; these can only change where NCLT enters.
 - T-a MET so far (W vs I median and p99 within noise everywhere). T-b MET so far (-10.2% to -0.7%). T-f MET so far
   (-0.7% to +1.8%).
-- T-c NOT MET so far: H's P2 median is above I's with disjoint ranges on 05, 08 and 2012-04-29 (overlapping on 00), but only by
+- T-c NOT MET so far: H's P2 median is above I's with disjoint ranges on all four sequences, but only by
   +2.7% to +4.9%, under the 5% part of the rule, so "within noise" by the registered rule on every sequence. The
   Hessian block itself costs 1.5-2.0 ms per scan at P2 (median), 0.8-1.1 ms at P4 (KITTI); 3.2 ms on 2012-04-29 P2.
 - T-d NOT MET: P2, I, worst-run p99 101.2 / 100.1 / 147.9 ms on 00 / 05 / 08 (08 clearly over; 00 and 05 straddle).
