@@ -1037,3 +1037,15 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Build reference (pipx 2.1 env, I, timing off, P4, wall time): +5.7% to +11.5% over the source build's I runs (timing
   on), on every sequence. The source build is not slower than the build used for the accuracy results.
 - Observed values on this laptop (i7-13650HX, 2.6 GHz fixed, turbo off), not WCET bounds.
+
+## 2026-12-18: experiment T, descriptive numbers for the paper (post hoc, nothing judged, no new prediction)
+- Written after the T verdicts, only to describe where the latency goes; no prediction or rule depends on them.
+- closer.compute (MapClosures detection) per local-map node, condition I, P2, r1-r3 pooled, median / max (ms):
+  KITTI 00 148 / 562, 05 139 / 408, 08 169 / 738; NCLT 2012-01-15 581 / 6178, 2012-04-29 339 / 4751,
+  2012-08-04 398 / 3427. Optimization per closure stays under 1 ms (T-b), so the per-scan maxima (T-e) come from
+  closure detection and local-map generation inside the boundary scan, not from the pose-graph solve.
+- Figure paper/figures/timing_ecdf.{pdf,png}: per-scan latency ECDF, condition I, run 1, P2 and P4, all 6 sequences
+  (scripts/plot_timing_figure.py, which also prints the numbers above).
+- Checked on r1 at P2, condition I (KITTI 00, 08, NCLT 2012-04-29): the slowest scan of each run is a local-map
+  boundary scan (659 ms of which 626 ms burst; 984 / 839; 4829 / 4496). The slowest non-boundary scan is 117 / 214 /
+  1218 ms, so deadline misses also occur outside boundaries; NCLT's high median is per-scan work, not bursts.
