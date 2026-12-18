@@ -15,6 +15,7 @@
 \usepackage{xcolor}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
+\usepackage{placeins}
 
 \graphicspath{{figures/}}
 \newcommand{\pending}[1]{\textcolor{red}{[PENDING: #1]}}
@@ -524,6 +525,7 @@ H6 is partly supported: the fixed weight is free at run time, but the Hessian co
 prediction required, and two of the three deadline predictions fail. On this CPU at 2.6\,GHz, neither weighting
 decides whether the pipeline meets a 10\,Hz deadline; the sensor data and the closure-detection step do.
 
+\FloatBarrier
 \section{Discussion}\label{sec:discussion}
 
 \begin{table}[!ht]
@@ -562,6 +564,7 @@ of the front-end and the closure detector, and an accuracy gain from weighting, 
 price. Why NCLT's 32-beam scans are slower to process than KITTI's 64-beam scans was not investigated; differences in
 point density after voxelization or in the motion of the platform are possible explanations that were not tested.
 
+\FloatBarrier
 \section{Limitations}\label{sec:limits}
 The KITTI results come from one sensor and one SLAM system; on NCLT the fix did not pass its test criterion, so
 the KITTI improvement should not be read as general. The KITTI effect is large on two sequences (05 and 08) and
