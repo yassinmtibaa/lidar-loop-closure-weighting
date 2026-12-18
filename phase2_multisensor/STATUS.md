@@ -1,7 +1,7 @@
 # Status (update at the end of every session)
 
 **Last update:** 2026-12-18
-**Current phase:** 2.4 tune-session sweep, L subsets done on the laptop; the rest needs the supercomputer
+**Current phase:** 2.4 tune-session sweep COMPLETE (all 31 subsets; non-L ones on the cortex VM 2026-12-18)
 **Done:** structure, dataset choice (NCLT), smoke test (ATE 0.17% of path), split fixed, 2.1 predictions
 written, tune + validation sessions unpacked.
 
@@ -64,6 +64,9 @@ written, tune + validation sessions unpacked.
    identity vs W=1e3 in KISS-SLAM, tune sessions only, 3 runs, untuned) DRAFTED in DECISIONS (2026-11-14): gates
    G1-G2, predictions H0-H4, acceptance rule. NOTHING RUN. Waiting for Yassine's OK on the draft and for laptop time
    (Remote Control). Item 21 (supercomputer sweep) is unchanged.
+23. DONE 2026-12-18: item 21 run on the cortex VM (ai-lab-0, /data/y.mtibaa/lidar-loop; see DECISIONS 2026-12-17/18):
+   15 non-L subsets x 3 weightings x 3 tune sessions. T3, T4, T6 NOT MET, T7 MET (results/tune_verdicts.txt).
+   VM velodyne_sync/ folders hold empty name-only files: never run KISS-ICP there. NEXT: Phase 2.5 (January).
 All 9 sessions are on disk. Test sessions were run once (2026-10-25); never rerun them for 2.1.
 
 ## Facts to remember

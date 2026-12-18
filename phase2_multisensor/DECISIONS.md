@@ -1049,3 +1049,28 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Checked on r1 at P2, condition I (KITTI 00, 08, NCLT 2012-04-29): the slowest scan of each run is a local-map
   boundary scan (659 ms of which 626 ms burst; 984 / 839; 4829 / 4496). The slowest non-boundary scan is 117 / 214 /
   1218 ms, so deadline misses also occur outside boundaries; NCLT's high median is per-scan work, not bursts.
+
+## 2026-12-18: 2.4 tune-session sweep COMPLETE (31 subsets) -> T3, T4, T6 NOT MET; T7 MET (results/tune_verdicts.txt)
+- Cortex run (setup: entry 2026-12-17). Attempt 1 (3 jobs) was stopped by the watchdog on 2026-12-17 22:29 UTC
+  (MemAvailable 1 GB, machine shared; 7 runs saved). Relaunched 2026-12-18 15:52 UTC at 10 jobs (Yassine's OK), machine
+  idle; finished 19:53 UTC, exit 0, 4.0 h, peak 9.5 GB. Nothing re-tuned. Subsets without L do not depend on the
+  KISS-ICP input, so subsets_run.py runs them once per weighting and copies the row to runs 2-3 (as designed in
+  2026-10-27): 135 new optimizations, 3 sessions x 3 weightings x 15. Their 3-run "range" is a point, so the rule
+  reduces to the 5% part for pairs of two non-L subsets.
+- scripts/tune_verdicts.py now gives the final verdicts (labels only changed; counting code unchanged).
+- T3 NOT MET: worse share of decided additions under predicted weights 35% / 20% / 27% (bound < 25% on every
+  session). 2012-04-29 meets it alone.
+- T4 NOT MET: converged under predicted 22/31, 29/31, 23/31 (bound >= 28 every session); fixed 15, 28, 22; identity 12,
+  24, 18. Non-convergence = the 500-iteration cap, mostly subsets with I or G and no L.
+- T6 NOT MET as worded: worse counts identity vs predicted 10 vs 15, 10 vs 13, 11 vs 12. Same caveat as 2026-11-01:
+  identity leaves 28-55 additions undecided (non-convergence); as a share of decided additions identity is higher on
+  2012-01-15 and 2012-08-04 (50/35, 38/27%) and about equal on 2012-04-29 (21/20%). Wording not changed afterwards.
+- T7 MET: subsets with mean NEES in [1, 9] under predicted 2/22, 7/29, 1/23 converged (under half everywhere).
+- T1, T2 (NOT MET) and T5 (NOT MET as worded) unchanged: they involve L subsets only.
+- Non-L subsets, predicted, ATE m (* = not converged): 2012-01-15 W+F 27, I+W+F+G 23, I+W+G 32*, rest 94-2082;
+  2012-04-29 G-containing subsets 7-12 m (still worse than L alone, 4.61 m), W+F 16, I alone 1597*;
+  2012-08-04 W+F 51, I+W+F+G 27 (better than L alone, 30.9 m), I+W+G 30*. F, I, I+F cannot localize alone (yaw-only
+  or unaided inertial: 211-2082 m), reported, not dropped (PLAN).
+- Reading: without LiDAR only wheels+FOG(+IMU+GPS) is usable; on 2012-08-04 I+W+F+G beats LiDAR alone (27 vs 31 m)
+  because L has the known bad stretch there. Convergence, not only accuracy, is the main failure of the current
+  noise model on the IMU/GPS subsets. Phase 2.4 table is complete; 2.5 (per-constraint covariance) is next.

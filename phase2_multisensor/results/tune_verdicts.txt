@@ -1,21 +1,21 @@
-2012-01-15 predicted: converged 16/16; additions better 13, within 4, worse 15 (47% of 32 decided), undecided 0; NEES in [1,9] 1/16
+2012-01-15 predicted: converged 22/31; additions better 23, within 5, worse 15 (35% of 43 decided), undecided 32; NEES in [1,9] 2/22
    worse: L+I L+W L+F L+G LF+I LF+W LF+G LG+F LFG+W LIF+G LIG+F LWF+G LWG+F LIWF+G LIWG+F
-2012-01-15 fixed    : converged 11/16; additions better 7, within 2, worse 8 (47% of 17 decided), undecided 15; NEES in [1,9] 2/11
+2012-01-15 fixed    : converged 15/31; additions better 13, within 3, worse 8 (33% of 24 decided), undecided 51; NEES in [1,9] 3/15
    worse: L+I L+W L+F LF+I LF+W LI+G LIF+G LIW+G
-2012-01-15 identity : converged 8/16; additions better 4, within 1, worse 7 (58% of 12 decided), undecided 20; NEES in [1,9] 0/8
-   worse: L+I L+W LF+I LF+W LI+F LW+I LWF+I
-2012-04-29 predicted: converged 16/16; additions better 19, within 6, worse 7 (22% of 32 decided), undecided 0; NEES in [1,9] 3/16
-   worse: L+I L+W LF+I LF+W LF+G LG+F LWG+F
-2012-04-29 fixed    : converged 16/16; additions better 17, within 9, worse 6 (19% of 32 decided), undecided 0; NEES in [1,9] 2/16
-   worse: L+I L+W L+G LF+I LF+W LF+G
-2012-04-29 identity : converged 12/16; additions better 6, within 6, worse 8 (40% of 20 decided), undecided 12; NEES in [1,9] 0/12
-   worse: L+I L+W LF+I LF+W LI+W LW+I LIF+W LWF+I
-2012-08-04 predicted: converged 16/16; additions better 10, within 10, worse 12 (38% of 32 decided), undecided 0; NEES in [1,9] 0/16
+2012-01-15 identity : converged 12/31; additions better 7, within 3, worse 10 (50% of 20 decided), undecided 55; NEES in [1,9] 0/12
+   worse: F+W L+I L+W IF+L IF+W LF+I LF+W LI+F LW+I LWF+I
+2012-04-29 predicted: converged 29/31; additions better 42, within 11, worse 13 (20% of 66 decided), undecided 9; NEES in [1,9] 7/29
+   worse: L+I L+W W+I IF+W IG+W LF+I LF+W LF+G LG+F WF+I WG+I IFG+W LWG+F
+2012-04-29 fixed    : converged 28/31; additions better 39, within 14, worse 9 (15% of 62 decided), undecided 13; NEES in [1,9] 5/28
+   worse: L+I L+W L+G W+I IF+W LF+I LF+W LF+G WF+I
+2012-04-29 identity : converged 24/31; additions better 26, within 11, worse 10 (21% of 47 decided), undecided 28; NEES in [1,9] 0/24
+   worse: F+W L+I L+W LF+I LF+W LI+W LW+I IWF+L LIF+W LWF+I
+2012-08-04 predicted: converged 23/31; additions better 20, within 12, worse 12 (27% of 44 decided), undecided 31; NEES in [1,9] 1/23
    worse: L+W LF+W LF+G LG+F LI+W LI+G LIF+W LIF+G LIG+F LWG+F LIWF+G LIWG+F
-2012-08-04 fixed    : converged 16/16; additions better 13, within 6, worse 13 (41% of 32 decided), undecided 0; NEES in [1,9] 0/16
+2012-08-04 fixed    : converged 22/31; additions better 22, within 7, worse 13 (31% of 42 decided), undecided 33; NEES in [1,9] 0/22
    worse: L+W L+G LF+W LF+G LI+W LI+G LIF+W LIF+G LIG+F LWF+G LWG+F LIWF+G LIWG+F
-2012-08-04 identity : converged 12/16; additions better 7, within 3, worse 10 (50% of 20 decided), undecided 12; NEES in [1,9] 0/12
-   worse: L+I L+W LF+I LF+W LI+G LIF+G LIG+W LIW+G LIFG+W LIWF+G
+2012-08-04 identity : converged 18/31; additions better 14, within 4, worse 11 (38% of 29 decided), undecided 46; NEES in [1,9] 0/18
+   worse: L+I L+W LF+I LF+W LI+G LIF+G LIG+W LIW+G IWFG+L LIFG+W LIWF+G
 
 ATE mean (m) / NEES mean, predicted | fixed | identity
 L      2012-01-15      9.85 /     0.03 |     9.85 /     0.03 |     9.85 /     0.00
@@ -49,8 +49,9 @@ LIWFG  2012-08-04     27.30 /  2628.51 |    34.39 /  9287.56 |   142.34 / 46196.
 
 T1 (L -> L+I better on >= 2 of 3): ['worse', 'worse', 'better'] -> NOT MET
 T2 (L -> L+G worse on >= 2 of 3): ['worse', 'better', 'better'] -> NOT MET
-T3 partial (worse < 25% on every session): ['47%', '22%', '38%']
-T4 partial (converged, L subsets only): ['16/16', '16/16', '16/16']
+T3 (worse < 25% of decided additions on every session, predicted): ['35%', '20%', '27%'] -> NOT MET
+T4 (>= 28 of 31 converge on every session, predicted): ['22/31', '29/31', '23/31'] -> NOT MET
+   fixed: ['15/31', '28/31', '22/31']  identity: ['12/31', '24/31', '18/31']
 T5: NOT MET as worded, see DECISIONS 2026-10-31
-T6 partial (identity worse count > predicted, every session): [(7, 15), (8, 7), (10, 12)]
-T7 partial (under half of converged subsets with NEES in [1,9]): ['1/16', '3/16', '0/16']
+T6 (identity worse count > predicted worse count, every session): [(10, 15), (10, 13), (11, 12)] -> NOT MET
+T7 (under half of converged subsets with NEES in [1,9], predicted): ['2/22', '7/29', '1/23'] -> MET
