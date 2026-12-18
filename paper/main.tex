@@ -4,7 +4,7 @@
 %% Compile: pdflatex main; bibtex main; pdflatex main; pdflatex main  (Overleaf does this automatically).
 %% The author block, acknowledgements and funding are in title_page.tex (submitted as a separate file).
 %% Experiments H and T written in 2026-12-18 from DECISIONS.md (commits e663f4a, 007e601); see paste_guide_HT.md.
-%% Remaining \pending{...}: related-work timing survey, anonymized link.
+%% Related-work timing paragraph written 2026-12-18 (sources checked online). Remaining \pending{...}: anonymized link.
 %% No numbers may be written into a placeholder that are not in the decision log.
 \documentclass[pdflatex,sn-mathphys-ay]{sn-jnl}
 
@@ -160,9 +160,19 @@ scaling \citep{agarwal2013dcs} and graduated non-convexity \citep{yang2020gnc} r
 closures. Since every closure audited here is accurate, they target a different failure; whether a robust kernel
 changes how inlier corrections are distributed was not tested.
 
-\paragraph{Timing of LiDAR SLAM on constrained platforms.} \pending{short survey of execution-time and
-real-time evaluations of LiDAR odometry and SLAM on embedded or core-limited CPUs, with sources checked; not
-yet done. Nothing in this paragraph may be cited from memory.}
+\paragraph{Timing of LiDAR SLAM on constrained platforms.} Run-time evidence for LiDAR odometry and SLAM is
+mostly reported by the authors of each system, on their own hardware. KISS-ICP and KISS-SLAM are reported to run
+faster than the sensor frame rate on all presented datasets \citep{vizzo2023kissicp,guadagnino2025kissslam}, without
+per-scan latency distributions or core-restricted platforms. FAST-LIO2 \citep{xu2022fastlio2} reports mean per-scan
+times on a quad-core ARM board for 10\,Hz datasets that include NCLT, and notes that in a 100\,Hz handheld experiment
+individual scans occasionally exceeded the sampling period; a follow-up for resource-constrained boards reports mean
+per-frame times of FAST-LIVO2 on an eight-core ARM CPU \citep{zhou2025fastlivo2rc}. \citet{sier2023benchmark} compare
+the CPU load, memory and pose rate of several open-source LiDAR SLAM systems with default parameters on a laptop and
+on NVIDIA Jetson boards. These evaluations report means or rates rather than tail latency or deadline-miss rates,
+and none varies the information matrices. Closer to real-time systems practice, \citet{takano2026ndt} shows that the
+execution time of an industrial NDT scan matcher depends strongly on the input geometry, and reports observed maxima
+without claiming a hard time bound; we follow the same convention. In the sources we checked, none measures how a
+back-end weighting choice affects per-scan latency, loop-closure latency or deadline misses.
 
 \paragraph{Position of this work.} No published work was found that evaluates a fixed rotation-to-translation
 ratio on KISS-SLAM with a held-out split, reports what happens when a weight chosen on KITTI is moved to NCLT,
@@ -516,11 +526,11 @@ decides whether the pipeline meets a 10\,Hz deadline; the sensor data and the cl
 
 \section{Discussion}\label{sec:discussion}
 
-\begin{table}[h]
+\begin{table}[!ht]
 \caption{Verdicts on the hypotheses of Section~\ref{sec:intro}, by the rules fixed before each experiment.}
 \label{tab:verdicts}
 \small
-\begin{tabularx}{\linewidth}{lXl}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
 \toprule
  & Hypothesis & Verdict \\
 \midrule
