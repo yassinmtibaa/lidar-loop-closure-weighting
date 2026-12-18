@@ -1,0 +1,23 @@
+	Command being timed: "taskset -c 4,6 .venv-hessian/bin/kiss_slam_pipeline --dataloader nclt /home/yassine/lidar_loop/phase2_multisensor/data/nclt/2012-08-04 --config /tmp/timing_T_H_P2_2012-08-04_r2_UiqA.yaml"
+	User time (seconds): 4888.61
+	System time (seconds): 23.89
+	Percent of CPU this job got: 191%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 42:48.81
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1767920
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 1038148
+	Voluntary context switches: 105857
+	Involuntary context switches: 103762
+	Swaps: 0
+	File system inputs: 16
+	File system outputs: 254920
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

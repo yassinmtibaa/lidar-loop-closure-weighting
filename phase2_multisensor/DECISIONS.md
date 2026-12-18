@@ -995,3 +995,8 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - T-g NOT MET on the session present and far off: 2012-04-29 per-scan median is 155 ms at P2 and 84 ms at P4 (I),
   vs 36-47 / 25-31 ms on KITTI; 77% of NCLT scans at P2 and 37% at P4 exceed 100 ms. Not explained yet and not
   investigated (no extra runs); data loading is outside the timers, so it is inside KISS-ICP/KISS-SLAM per scan.
+- 2026-12-18 16:46: power-profiles-daemon was restarted (sudo, by hand) during T_H_P4_2012-01-15_r3 (15:57-16:49) and
+  set CPUs 2,4,6,8 back to the powersave governor; min = max = 2.6 GHz and no_turbo = 1 stayed in place. The run is
+  KEPT: its last ~3 min ran under powersave with the 2.6 GHz floor, and its last 3000 scans (median 60.0 ms, p99
+  195.7 ms) lie inside r1/r2 at the same scan indices (56.1-60.8, 192.2-207.4 ms); whole-run median 77.8 ms vs
+  76.3 / 81.1 ms. The driver paused (PAUSED_NOT_PINNED 16:49) until the pin was re-applied (16:59), then went on.

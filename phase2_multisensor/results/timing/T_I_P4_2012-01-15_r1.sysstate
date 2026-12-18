@@ -1,0 +1,10 @@
+2026-12-18T10:44:05+01:00
+cond=I plat=P4 cpus=2,4,6,8 threads=4 timing=on
+cpu2 governor=performance epp=performance cur_khz=800287 min_khz=2600000 max_khz=2600000
+cpu4 governor=performance epp=performance cur_khz=1799989 min_khz=2600000 max_khz=2600000
+cpu6 governor=performance epp=performance cur_khz=2600000 min_khz=2600000 max_khz=2600000
+cpu8 governor=performance epp=performance cur_khz=1840717 min_khz=2600000 max_khz=2600000
+no_turbo=1
+loadavg=1.90 2.07 2.10 1/2371 1152705
+KISS_ICP_HESSIAN=0
+KS_TIMING=/home/yassine/lidar_loop/phase2_multisensor/results/timing/T_I_P4_2012-01-15_r1.jsonl
