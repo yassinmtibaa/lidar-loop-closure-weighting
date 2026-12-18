@@ -1000,3 +1000,21 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   KEPT: its last ~3 min ran under powersave with the 2.6 GHz floor, and its last 3000 scans (median 60.0 ms, p99
   195.7 ms) lie inside r1/r2 at the same scan indices (56.1-60.8, 192.2-207.4 ms); whole-run median 77.8 ms vs
   76.3 / 81.1 ms. The driver paused (PAUSED_NOT_PINNED 16:49) until the pin was re-applied (16:59), then went on.
+
+
+## 2026-12-17: 2.4 sweep, 15 subsets without L, started on the cortex VM (implementation only, nothing judged)
+- Machine: ai-lab-0 ("cortex", shared lab VM; Ubuntu 24.04, 24 cores, 62 GB RAM, no swap). It was busy with another
+  user's jobs (load ~28, ~14 GB free), so: 3 jobs, nice 19, oom_score_adj 1000, and a watchdog that stops the sweep
+  if MemAvailable < 3 GB (it resumes from the .jsonl files). Driver: /data/y.mtibaa/run_sweep.sh in tmux, calling
+  `ONLY=<15 subsets> supercomputer/run_tune.sh sweep`. Protocol, noise files and T1-T7 exactly as registered
+  (2026-10-27); no new prediction. Tune sessions only.
+- Env: system Python 3.12.3 venv (laptop: uv 3.12.15) with requirements-fusion.txt (gtsam 4.3.0, numpy 2.5.4, scipy
+  1.18.1). KISS-ICP 1.3.0, KISS-SLAM 0.0.2, evo 1.37.1 in venvs under /data/y.mtibaa/envs with the two patches from
+  docs/patched_backup/ copied in; not used by this sweep. Tests: 14 pass, 2 fail only because .venv-hessian (exp. H)
+  is not built there.
+- Data: the sweep reads only the CSVs (ms25, kvh, wheels, gps), ground truth and the laptop's 9 KISS-ICP pose files
+  (results/icp_tune_r*_seq*), copied from the laptop (md5 identical). velodyne_sync/ holds EMPTY files with the scan
+  names only (nclt.lidar_timestamps reads the names): never run KISS-ICP on the VM copies.
+- Reproduction check before the sweep: L, L+I, L+W on 2012-04-29 (predicted) rerun on the VM vs the laptop rows: L
+  identical to all digits; L+I/L+W ATE differ by <= 6e-6 m, NEES by <= 6e-4 (same size as the laptop's own run-to-run
+  spread). Accepted.
