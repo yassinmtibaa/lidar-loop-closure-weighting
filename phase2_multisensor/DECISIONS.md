@@ -1018,3 +1018,22 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Reproduction check before the sweep: L, L+I, L+W on 2012-04-29 (predicted) rerun on the VM vs the laptop rows: L
   identical to all digits; L+I/L+W ATE differ by <= 6e-6 m, NEES by <= 6e-4 (same size as the laptop's own run-to-run
   spread). Accepted.
+
+## 2026-12-18: experiment T, FINAL -> T-a, T-b, T-e, T-f MET; T-c, T-d, T-g NOT MET
+- All 108 runs + 6 build references done (T ALLDONE 19:36), all exit 0, 2.6 GHz pin (one governor reset, logged above).
+  results/timing/T_summary.csv (scripts/timing_summary.py), verdicts results/timing/T_judge.txt (scripts/timing_judge.py,
+  rule: 3-run ranges disjoint AND means > 5% apart). Supersedes the 2026-12-17 interim; KITTI verdicts unchanged.
+- T-a MET: W vs I per-scan median and p99 within noise on all 6 sequences x 2 platforms.
+- T-b MET: W vs I median optimization per closure -12.8% to +0.9% (all within 20%).
+- T-c NOT MET: H's P2 median is +0.3% to +4.9% over I (KITTI +3.4/+4.9/+4.4%, NCLT +0.3/+2.7/+0.7%), never > 5%, so
+  "within noise" by the rule on every sequence. The Hessian block itself (median per scan): 1.5-2.0 ms at P2 and
+  0.8-1.1 ms at P4 on KITTI, 2.3-3.2 ms at P2 and 1.2-1.6 ms at P4 on NCLT.
+- T-d NOT MET: P2, I, worst-run p99 101.2 / 100.1 / 147.9 ms on KITTI 00 / 05 / 08.
+- T-e MET: P2, I, maximum 659 / 498 / 1050 ms on KITTI 00 / 05 / 08.
+- T-f MET: W vs I peak RSS -0.7% to +1.8%. Peak RSS ~1.2-1.3 GB on KITTI, 1.7-2.2 GB on NCLT.
+- T-g NOT MET on every condition and platform: NCLT per-scan median (I) is 136-144 / 92-96 / 154-156 ms at P2 and
+  74-79 / 53-54 / 83-84 ms at P4 on 2012-01-15 / 2012-08-04 / 2012-04-29, vs 36-47 ms (P2) and 24-31 ms (P4) on KITTI.
+  So at 2.6 GHz, 45-77% of NCLT scans at P2 and 13-38% at P4 exceed the 100 ms LiDAR period. Cause not investigated.
+- Build reference (pipx 2.1 env, I, timing off, P4, wall time): +5.7% to +11.5% over the source build's I runs (timing
+  on), on every sequence. The source build is not slower than the build used for the accuracy results.
+- Observed values on this laptop (i7-13650HX, 2.6 GHz fixed, turbo off), not WCET bounds.
