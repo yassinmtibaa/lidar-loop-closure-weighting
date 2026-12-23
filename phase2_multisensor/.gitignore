@@ -7,3 +7,4 @@ __pycache__/
 results/timing/*_seq*/
 results/timing/*.log
 results/hessian_pass_*.npz
+.venv-counters/

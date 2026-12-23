@@ -1118,3 +1118,72 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Paper text also corrected (no new data): timing model paragraph (implicit deadline = period, processing time not
   sensor-to-output latency, FIFO backlog recurrence), T0 wording (overhead -2.3% vs <2% slowdown rule), NEES compared
   with chi2(6) median 5.35, closure audit scope (00/02/05 only), W in g2o convention (=250 angle-axis).
+
+## 2026-12-23: CORRECTION, NCLT scan period is 200 ms (5 Hz), not 100 ms; post-hoc deadline numbers recomputed
+- Found while starting the NCLT-vs-KITTI cost question (entry below), before any new run. The 2026-11-27 entry assumed
+  "100 ms, 10 Hz on both KITTI and NCLT". That holds for the sensor, not for the stream KISS-SLAM reads on NCLT.
+- Checked: velodyne_sync file names (UTIME) on the three T sessions are 200.0 ms apart (median; p1-p99 199.8-200.3 ms;
+  4.99 Hz over the whole session). KITTI times.txt: median 103.6-104.2 ms on 00/05/08.
+- NCLT paper (Carlevaris-Bianco et al., IJRR 2016, Sec. 2 and the file-format section): the HDL-32E spins at 10 Hz; the
+  Ladybug3 records at 5 Hz; velodyne_sync holds one file per camera image with one revolution of hits (the previous
+  0.1 s), already motion-compensated and in the Segway body frame. So velodyne_sync is a camera-synchronized 5 Hz
+  subsample of a 10 Hz sensor (every other revolution). velodyne_hits.bin (the full packet stream) is NOT on the laptop
+  (only velodyne_sync was downloaded), so the raw rate was not checked locally.
+- Consequence: the stream processed in T arrives every 200 ms, so the deadline for NCLT is 200 ms. Our choice (ours,
+  stated in the paper): judge NCLT against the period of the stream actually processed. KISS-ICP is not given
+  per-point timestamps on either dataset (both dataloaders return none), so it deskews neither; NCLT scans come
+  pre-compensated by the dataset.
+- Registered T verdicts: T-a, T-b, T-c, T-f, T-g compare latencies, not deadlines, so they are unchanged. T-d and T-e are
+  KITTI-only, unchanged. Only the 2026-12-23 post-hoc NCLT deadline numbers change.
+- scripts/timing_posthoc.py and scripts/timing_weaklyhard.py now use period_ms(seq) (KITTI 100, NCLT 200); outputs
+  overwritten (T_posthoc*.csv, T_weaklyhard*.csv; KITTI rows unchanged). Condition I, min-max over 3 runs, NCLT
+  (01-15 / 04-29 / 08-04), still post hoc:
+  - utilization (mean / 200 ms): P2 0.81-0.86 / 0.91 / 0.52-0.55; P4 0.43-0.46 / 0.49 / 0.30. Below 1 everywhere.
+  - miss share (> 200 ms): P2 29.8-33.1 / 32.6-33.1 / 9.0-11.2 %; P4 5.0-6.5 / 5.7-5.9 / 1.0 %. Ordinary scans are
+    still >97% of misses at P2 (86-98% at P4).
+  - longest run of consecutive misses: P2 413-443 / 193-229 / 44-138; P4 31-45 / 12-14 / 7.
+  - P(miss | previous miss) vs P(miss | previous met): P2 0.53-0.78 vs 0.05-0.13; P4 0.25-0.48 vs 0.01-0.04.
+    Misses are still strongly clustered. Max misses in 100 consecutive scans: P2 97-100, P4 47-93.
+  - FIFO replay: backlog at the end of the run is under one scan except 2012-04-29 P2 (430-445 scans), but the
+    worst response time is still 2.0e3 to 3.9e5 ms (long busy stretches). Latest-only drops: P2 2.0-11 %, P4 0.35-1.5 %.
+- Superseded: in the first 2026-12-23 entry, the NCLT miss shares, utilization > 1, "backlog grows without bound",
+  consecutive-miss runs and latest-only drops; in the second, the NCLT conditional probabilities and window counts.
+
+## 2026-12-23: experiment C (workload counters: why NCLT registration costs 3-4x KITTI's), fixed BEFORE any C run
+- Question (Prof. Noura's feedback, relayed by Yassine): why does KISS-SLAM take longer per scan on NCLT (HDL-32E) than
+  on KITTI (HDL-64E)? T measured it (T-g NOT MET) and the post-hoc analysis put 94-97% of NCLT time in KISS-ICP
+  registration, but nothing explains it. Known before this entry (input files only, no run): raw points per scan
+  median 122-126k on KITTI 00/05/08 vs 49-52k on NCLT 01-15/04-29/08-04, i.e. NCLT has ~2.4x FEWER points.
+- Hypotheses (ours): per-scan registration cost ~ ICP iterations x source points x points scanned per neighbour query
+  (KISS-ICP 1.3.0 visits all points in the 27 voxels around each query). NCLT might need more iterations (twice the
+  motion between processed scans, Segway pitch) and/or scan more points per query (slow platform: voxels fill up to
+  max_points_per_voxel = 20; close-range campus structure).
+- Build: phase2_multisensor/.venv-counters (scripts/build_counters_env.sh) = the .venv-hessian build plus
+  third_party/kiss_icp_counters (one more patch). Per register_frame call, with KS_COUNTERS=<file>: n_raw, n_pre
+  (after range filter), n_down (map points added), n_source (ICP source points), local-map voxels and points before
+  ICP, sigma, ICP iterations, neighbor_points (sum over iterations and source points of points in the 27 visited
+  voxels), correspondences (sum over iterations), final correspondences, model deviation and step (translation m,
+  rotation rad). The counters cost time, so this build is NOT timed; .venv-hessian (T build) is untouched.
+- Runs: KISS-SLAM, configs/kiss_slam_default.yaml with max_num_threads 4, condition I (KISS_ICP_HESSIAN=0), the six T
+  sequences (KITTI 00/05/08, NCLT 2012-01-15/04-29/08-04), once each. Counts do not need pinning or one-job-at-a-time;
+  run 3 jobs in parallel. TBB summation order can perturb poses slightly, so counts are close to, not identical with,
+  the T runs. Timings come from the existing T traces (no new timing run); scans are matched by index.
+- W_scan = neighbor_points of a scan (the work of all neighbour searches). "KITTI" = the three KITTI sequences pooled.
+  reg = per-scan register_frame time from the T traces, condition I.
+- Predictions (confidence):
+  - C1 (high): median n_source lower on each NCLT session than on each KITTI sequence.
+  - C2 (medium): median ICP iterations per scan higher on each NCLT session than on each KITTI sequence.
+  - C3 (medium): median points per neighbour query (neighbor_points / (iterations x n_source)) at least 1.5x higher on
+    each NCLT session than on each KITTI sequence.
+  - C4 (medium, main): for each NCLT session, (median W_scan NCLT / median W_scan KITTI) is within a factor
+    [0.8, 1.25] of (median reg NCLT / median reg KITTI); reg medians = mean over r1-r3 of each run's median; judged at
+    P4, P2 reported.
+  - C5 (medium): within each of the six sequences, Spearman correlation of per-scan W_scan with per-scan reg (T, I, P4,
+    r1) >= 0.8. Needs equal scan counts in the C run and the T trace; otherwise not judged, and said so.
+  - C6 (medium): a least-squares fit reg = a W_scan + b n_down + c on the three KITTI sequences (I, P4, r1, all scans)
+    predicts each NCLT session's mean reg (I, P4, r1) within +-25%.
+- Acceptance: C4 and C6 met on all three NCLT sessions -> "the workload counts explain the NCLT slowdown", and C1-C3
+  say which factor (descriptive split of the W_scan ratio into n_source x iterations x points per query). If C4 or C6
+  fails on any session -> "the counts do not fully explain it"; the paper says the cause is partly open. Any timing run
+  (e.g. cache or memory effects) would need its own entry first.
+- Cost: laptop, 3 jobs, unpinned, est. 1-1.5 h. Analysis: scripts/counters_analyse.py.

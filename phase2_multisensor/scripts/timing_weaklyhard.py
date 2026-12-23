@@ -4,7 +4,7 @@
 Written 2026-12-23 after the T verdicts and after an outside review asked for temporal dependence of misses.
 Not registered; descriptive only. No new runs: re-reads results/timing/T_[IWH]_P[24]_*_r[123].jsonl.
 
-Per run (miss = per-scan processing time > PERIOD_MS):
+Per run (miss = per-scan processing time > period_ms(seq)):
   - p95 of processing time
   - P(miss), P(miss | previous scan missed), P(miss | previous scan met)  -> temporal dependence
   - weakly-hard view: the largest number of misses observed in any window of K consecutive scans,
@@ -17,7 +17,14 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TD = os.path.join(HERE, "..", "results", "timing")
-PERIOD_MS = 100.0
+# Scan period of the stream KISS-SLAM reads (corrected 2026-12-23, DECISIONS "NCLT scan period"):
+# KITTI 10 Hz (times.txt median 103.6-104.2 ms; 100 ms nominal, as before); NCLT velodyne_sync 5 Hz
+# (one file per Ladybug3 image, file timestamps 200.0 ms apart), so 200 ms. Before this, 100 ms was used for both.
+def period_ms(seq):
+    return 200.0 if seq.startswith("20") else 100.0
+
+
+PERIOD_MS = None  # unused; period_ms(seq) per run
 KS = (10, 100)
 
 
@@ -37,7 +44,7 @@ for p in sorted(glob.glob(os.path.join(TD, "T_[IWH]_P[24]_*_r[123].jsonl"))):
     m = re.match(r"T_([IWH])_P([24])_(.+)_r(\d)\.jsonl", os.path.basename(p))
     cond, P, seq, r = m.groups()
     lat = load(p)
-    miss = lat > PERIOD_MS
+    miss = lat > period_ms(seq)
     prev, cur = miss[:-1], miss[1:]
     pm_m = cur[prev].mean() if prev.any() else float("nan")
     pm_h = cur[~prev].mean() if (~prev).any() else float("nan")

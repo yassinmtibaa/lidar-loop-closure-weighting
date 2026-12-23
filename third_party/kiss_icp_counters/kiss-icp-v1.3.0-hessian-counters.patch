@@ -1,0 +1,299 @@
+diff --git a/cpp/kiss_icp/core/Registration.cpp b/cpp/kiss_icp/core/Registration.cpp
+index 6bd1fb7..2490e66 100644
+--- a/cpp/kiss_icp/core/Registration.cpp
++++ b/cpp/kiss_icp/core/Registration.cpp
+@@ -29,8 +29,11 @@
+ #include <tbb/parallel_for.h>
+ #include <tbb/parallel_reduce.h>
+ #include <tbb/task_arena.h>
++#include <atomic>
+ 
++#include <Eigen/Eigenvalues>
+ #include <algorithm>
++#include <chrono>
+ #include <cmath>
+ #include <numeric>
+ #include <sophus/se3.hpp>
+@@ -59,7 +62,8 @@ void TransformPoints(const Sophus::SE3d &T, std::vector<Eigen::Vector3d> &points
+ 
+ Correspondences DataAssociation(const std::vector<Eigen::Vector3d> &points,
+                                 const kiss_icp::VoxelHashMap &voxel_map,
+-                                const double max_correspondance_distance) {
++                                const double max_correspondance_distance,
++                                std::atomic<int64_t> *neighbor_points = nullptr) {
+     using points_iterator = std::vector<Eigen::Vector3d>::const_iterator;
+     Correspondences correspondences;
+     correspondences.reserve(points.size());
+@@ -69,6 +73,11 @@ Correspondences DataAssociation(const std::vector<Eigen::Vector3d> &points,
+         [&](const tbb::blocked_range<points_iterator> &r) {
+             std::for_each(r.begin(), r.end(), [&](const auto &point) {
+                 const auto &[closest_neighbor, distance] = voxel_map.GetClosestNeighbor(point);
++                if (neighbor_points) {
++                    neighbor_points->fetch_add(
++                        static_cast<int64_t>(voxel_map.NeighborhoodSize(point)),
++                        std::memory_order_relaxed);
++                }
+                 if (distance < max_correspondance_distance) {
+                     correspondences.emplace_back(point, closest_neighbor);
+                 }
+@@ -140,7 +149,12 @@ Sophus::SE3d Registration::AlignPointsToMap(const std::vector<Eigen::Vector3d> &
+                                             const Sophus::SE3d &initial_guess,
+                                             const double max_distance,
+                                             const double kernel_scale) {
++    last_iterations_ = 0;
++    last_neighbor_points_ = 0;
++    last_correspondences_ = 0;
++    last_final_correspondences_ = 0;
+     if (voxel_map.Empty()) return initial_guess;
++    std::atomic<int64_t> neighbor_points{0};
+ 
+     // Equation (9)
+     std::vector<Eigen::Vector3d> source = frame;
+@@ -150,7 +164,11 @@ Sophus::SE3d Registration::AlignPointsToMap(const std::vector<Eigen::Vector3d> &
+     Sophus::SE3d T_icp = Sophus::SE3d();
+     for (int j = 0; j < max_num_iterations_; ++j) {
+         // Equation (10)
+-        const auto correspondences = DataAssociation(source, voxel_map, max_distance);
++        const auto correspondences =
++            DataAssociation(source, voxel_map, max_distance, &neighbor_points);
++        last_iterations_ = j + 1;
++        last_correspondences_ += static_cast<int64_t>(correspondences.size());
++        last_final_correspondences_ = static_cast<int64_t>(correspondences.size());
+         // Equation (11)
+         const auto &[JTJ, JTr] = BuildLinearSystem(correspondences, kernel_scale);
+         const Eigen::Vector6d dx = JTJ.ldlt().solve(-JTr);
+@@ -162,6 +180,28 @@ Sophus::SE3d Registration::AlignPointsToMap(const std::vector<Eigen::Vector3d> &
+         // Termination criteria
+         if (dx.norm() < convergence_criterion_) break;
+     }
++    last_neighbor_points_ = neighbor_points.load();
++    // ICP Gauss-Newton information at the converged pose. Block taken verbatim from the
++    // Registration.cpp posted on PRBonn/kiss-slam#61 (2026-11-14); see
++    // third_party/retro_slam_icp_hessian/. It does not change the returned pose.
++    if (compute_hessian_) {
++        const auto t0 = std::chrono::steady_clock::now();
++        const auto correspondences = DataAssociation(source, voxel_map, max_distance);
++        const auto &[JTJ, JTr] = BuildLinearSystem(correspondences, kernel_scale);
++        const Eigen::SelfAdjointEigenSolver<Eigen::Matrix6d> solver(JTJ / correspondences.size());
++        auto eigvals = solver.eigenvalues();
++        const auto eigvecs = solver.eigenvectors();
++        for (int i = 0; i < 6; ++i) {
++            if (eigvals(i) < 1e-3) {
++                eigvals(i) = 1e-3;
++            }
++        }
++        hessian_ = eigvecs * eigvals.asDiagonal() * eigvecs.transpose();
++        fitness_ = static_cast<double>(correspondences.size()) / static_cast<double>(voxel_map.Size());
++        hessian_time_ns_ = std::chrono::duration_cast<std::chrono::nanoseconds>(
++                               std::chrono::steady_clock::now() - t0)
++                               .count();
++    }
+     // Spit the final transformation
+     return T_icp * initial_guess;
+ }
+diff --git a/cpp/kiss_icp/core/Registration.hpp b/cpp/kiss_icp/core/Registration.hpp
+index 7daaf50..9db7777 100644
+--- a/cpp/kiss_icp/core/Registration.hpp
++++ b/cpp/kiss_icp/core/Registration.hpp
+@@ -23,6 +23,7 @@
+ #pragma once
+ 
+ #include <Eigen/Core>
++#include <cstdint>
+ #include <sophus/se3.hpp>
+ #include <vector>
+ 
+@@ -42,5 +43,18 @@ struct Registration {
+     int max_num_iterations_;
+     double convergence_criterion_;
+     int max_num_threads_;
++
++    // ICP Gauss-Newton information (Retro-SLAM icp-hessian, PRBonn/kiss-slam#61), computed after
++    // convergence when compute_hessian_ is true; left unchanged when the map is empty.
++    bool compute_hessian_ = true;
++    Eigen::Matrix<double, 6, 6> hessian_ = Eigen::Matrix<double, 6, 6>::Identity();
++    double fitness_ = 0.0;
++    int64_t hessian_time_ns_ = 0;
++
++    // Counters build (workload, NCLT vs KITTI): filled by every AlignPointsToMap call.
++    int last_iterations_ = 0;            // ICP iterations run (data associations, Hessian pass excluded)
++    int64_t last_neighbor_points_ = 0;   // sum over iterations and source points of points in the 27 voxels
++    int64_t last_correspondences_ = 0;   // sum over iterations of accepted correspondences
++    int64_t last_final_correspondences_ = 0;  // accepted correspondences in the last iteration
+ };
+ }  // namespace kiss_icp
+diff --git a/cpp/kiss_icp/core/VoxelHashMap.cpp b/cpp/kiss_icp/core/VoxelHashMap.cpp
+index 69a87ec..b0fac1a 100644
+--- a/cpp/kiss_icp/core/VoxelHashMap.cpp
++++ b/cpp/kiss_icp/core/VoxelHashMap.cpp
+@@ -69,6 +69,22 @@ std::tuple<Eigen::Vector3d, double> VoxelHashMap::GetClosestNeighbor(
+     return std::make_tuple(closest_neighbor, closest_distance);
+ }
+ 
++size_t VoxelHashMap::NeighborhoodSize(const Eigen::Vector3d &query) const {
++    const auto &voxel = PointToVoxel(query, voxel_size_);
++    size_t n = 0;
++    for (const auto &voxel_shift : voxel_shifts) {
++        auto search = map_.find(voxel + voxel_shift);
++        if (search != map_.end()) n += search.value().size();
++    }
++    return n;
++}
++
++size_t VoxelHashMap::NumPoints() const {
++    size_t n = 0;
++    for (const auto &e : map_) n += e.second.size();
++    return n;
++}
++
+ std::vector<Eigen::Vector3d> VoxelHashMap::Pointcloud() const {
+     std::vector<Eigen::Vector3d> points;
+     points.reserve(map_.size() * static_cast<size_t>(max_points_per_voxel_));
+diff --git a/cpp/kiss_icp/core/VoxelHashMap.hpp b/cpp/kiss_icp/core/VoxelHashMap.hpp
+index 48a7c9d..360d28e 100644
+--- a/cpp/kiss_icp/core/VoxelHashMap.hpp
++++ b/cpp/kiss_icp/core/VoxelHashMap.hpp
+@@ -43,6 +43,10 @@ struct VoxelHashMap {
+ 
+     inline void Clear() { map_.clear(); }
+     inline bool Empty() const { return map_.empty(); }
++    inline size_t Size() const { return map_.size(); }
++    // Counters build (workload): points stored in the 27 voxels GetClosestNeighbor visits.
++    size_t NeighborhoodSize(const Eigen::Vector3d &query) const;
++    size_t NumPoints() const;
+     void Update(const std::vector<Eigen::Vector3d> &points, const Eigen::Vector3d &origin);
+     void Update(const std::vector<Eigen::Vector3d> &points, const Sophus::SE3d &pose);
+     void AddPoints(const std::vector<Eigen::Vector3d> &points);
+diff --git a/python/kiss_icp/kiss_icp.py b/python/kiss_icp/kiss_icp.py
+index 2e5ce3b..0175a46 100644
+--- a/python/kiss_icp/kiss_icp.py
++++ b/python/kiss_icp/kiss_icp.py
+@@ -20,6 +20,9 @@
+ # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ # SOFTWARE.
++import atexit
++import os
++
+ import numpy as np
+ 
+ from kiss_icp.config import KISSConfig
+@@ -30,6 +33,18 @@ from kiss_icp.threshold import get_threshold_estimator
+ from kiss_icp.voxelization import voxel_down_sample
+ 
+ 
++# Counters build (workload, NCLT vs KITTI): KS_COUNTERS=<file> writes one JSON line per
++# register_frame call at process exit. Not used for timing (the counting itself costs time).
++_COUNTERS = [] if os.environ.get("KS_COUNTERS") else None
++if _COUNTERS is not None:
++    def _dump_counters():
++        import json
++        with open(os.environ["KS_COUNTERS"], "w") as f:
++            for row in _COUNTERS:
++                f.write(json.dumps(row) + "\n")
++    atexit.register(_dump_counters)
++
++
+ class KissICP:
+     def __init__(self, config: KISSConfig):
+         self.last_pose = np.eye(4)
+@@ -41,11 +56,17 @@ class KissICP:
+         self.local_map = get_voxel_hash_map(self.config)
+ 
+     def register_frame(self, frame, timestamps):
++        n_raw = len(frame)
+         # Apply motion compensation
+         frame = self.preprocessor.preprocess(frame, timestamps, self.last_delta)
+ 
+         # Voxelize
+         source, frame_downsample = self.voxelize(frame)
++        if _COUNTERS is not None:
++            _map = self.local_map._internal_map
++            _pre = dict(n_raw=n_raw, n_pre=len(frame), n_down=len(frame_downsample),
++                        n_source=len(source), map_voxels=int(_map._num_voxels()),
++                        map_points=int(_map._num_points()))
+ 
+         # Get adaptive_threshold
+         sigma = self.adaptive_threshold.get_threshold()
+@@ -65,6 +86,19 @@ class KissICP:
+         # Compute the difference between the prediction and the actual estimate
+         model_deviation = np.linalg.inv(initial_guess) @ new_pose
+ 
++        if _COUNTERS is not None:
++            _r = self.registration._registration
++            _d = np.linalg.inv(self.last_pose) @ new_pose
++            _COUNTERS.append(dict(
++                _pre, sigma=float(sigma), iterations=int(_r._last_iterations),
++                neighbor_points=int(_r._last_neighbor_points),
++                correspondences=int(_r._last_correspondences),
++                final_correspondences=int(_r._last_final_correspondences),
++                dev_t=float(np.linalg.norm(model_deviation[:3, 3])),
++                dev_r=float(np.arccos(np.clip((np.trace(model_deviation[:3, :3]) - 1) / 2, -1, 1))),
++                step_t=float(np.linalg.norm(_d[:3, 3])),
++                step_r=float(np.arccos(np.clip((np.trace(_d[:3, :3]) - 1) / 2, -1, 1)))))
++
+         # Update step: threshold, local map, delta, and the last pose
+         self.adaptive_threshold.update_model_deviation(model_deviation)
+         self.local_map.update(frame_downsample, new_pose)
+diff --git a/python/kiss_icp/pybind/kiss_icp_pybind.cpp b/python/kiss_icp/pybind/kiss_icp_pybind.cpp
+index ab1c143..efc0ce2 100644
+--- a/python/kiss_icp/pybind/kiss_icp_pybind.cpp
++++ b/python/kiss_icp/pybind/kiss_icp_pybind.cpp
+@@ -71,7 +71,9 @@ PYBIND11_MODULE(kiss_icp_pybind, m) {
+             "points"_a, "pose"_a)
+         .def("_add_points", &VoxelHashMap::AddPoints, "points"_a)
+         .def("_remove_far_away_points", &VoxelHashMap::RemovePointsFarFromLocation, "origin"_a)
+-        .def("_point_cloud", &VoxelHashMap::Pointcloud);
++        .def("_point_cloud", &VoxelHashMap::Pointcloud)
++        .def("_num_voxels", &VoxelHashMap::Size)
++        .def("_num_points", &VoxelHashMap::NumPoints);
+ 
+     py::class_<Preprocessor> internal_preprocessor(m, "_Preprocessor", "Don't use this");
+     internal_preprocessor
+@@ -103,7 +105,15 @@ PYBIND11_MODULE(kiss_icp_pybind, m) {
+                     .matrix();
+             },
+             "points"_a, "voxel_map"_a, "initial_guess"_a, "max_correspondance_distance"_a,
+-            "kernel"_a);
++            "kernel"_a)
++        .def_readwrite("_compute_hessian", &Registration::compute_hessian_)
++        .def_readonly("_hessian", &Registration::hessian_)
++        .def_readonly("_fitness", &Registration::fitness_)
++        .def_readonly("_hessian_time_ns", &Registration::hessian_time_ns_)
++        .def_readonly("_last_iterations", &Registration::last_iterations_)
++        .def_readonly("_last_neighbor_points", &Registration::last_neighbor_points_)
++        .def_readonly("_last_correspondences", &Registration::last_correspondences_)
++        .def_readonly("_last_final_correspondences", &Registration::last_final_correspondences_);
+ 
+     // AdaptiveThreshold bindings
+     py::class_<AdaptiveThreshold> adaptive_threshold(m, "_AdaptiveThreshold", "Don't use this");
+diff --git a/python/kiss_icp/registration.py b/python/kiss_icp/registration.py
+index 65282df..6bca2e5 100644
+--- a/python/kiss_icp/registration.py
++++ b/python/kiss_icp/registration.py
+@@ -20,6 +20,8 @@
+ # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ # SOFTWARE.
++import os
++
+ import numpy as np
+ 
+ from kiss_icp.config.parser import KISSConfig
+@@ -47,6 +49,16 @@ class Registration:
+             convergence_criterion=convergence_criterion,
+             max_num_threads=max_num_threads,
+         )
++        # ICP-Hessian (experiment H): on unless KISS_ICP_HESSIAN=0
++        self._registration._compute_hessian = os.environ.get("KISS_ICP_HESSIAN", "1") != "0"
++
++    @property
++    def hessian(self) -> np.ndarray:
++        return np.array(self._registration._hessian)
++
++    @property
++    def hessian_time_ns(self) -> int:
++        return self._registration._hessian_time_ns
+ 
+     def align_points_to_map(
+         self,

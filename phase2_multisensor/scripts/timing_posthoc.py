@@ -24,7 +24,14 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TD = os.path.join(HERE, "..", "results", "timing")
-PERIOD_MS = 100.0
+# Scan period of the stream KISS-SLAM reads (corrected 2026-12-23, DECISIONS "NCLT scan period"):
+# KITTI 10 Hz (times.txt median 103.6-104.2 ms; 100 ms nominal, as before); NCLT velodyne_sync 5 Hz
+# (one file per Ladybug3 image, file timestamps 200.0 ms apart), so 200 ms. Before this, 100 ms was used for both.
+def period_ms(seq):
+    return 200.0 if seq.startswith("20") else 100.0
+
+
+PERIOD_MS = 100.0  # set per sequence in main()
 
 
 def load(path):
@@ -114,9 +121,11 @@ def main():
         name = os.path.basename(p)[:-6]
         _, cond, plat, rest = name.split("_", 3)
         seq, r = rest.rsplit("_", 1)
-        d = analyse(p); d.update(run=name, cond=cond, plat=plat, seq=seq, rep=r)
+        global PERIOD_MS
+        PERIOD_MS = period_ms(seq)
+        d = analyse(p); d.update(run=name, cond=cond, plat=plat, seq=seq, rep=r, period_ms=PERIOD_MS)
         rows.append(d)
-    keys = ["run", "seq", "plat", "cond", "rep"] + [k for k in rows[0] if k not in ("run", "seq", "plat", "cond", "rep")]
+    keys = ["run", "seq", "plat", "cond", "rep", "period_ms"] + [k for k in rows[0] if k not in ("run", "seq", "plat", "cond", "rep", "period_ms")]
     with open(os.path.join(TD, "T_posthoc.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, keys); w.writeheader()
         for d in rows:
@@ -124,7 +133,7 @@ def main():
     g = defaultdict(list)
     for d in rows:
         g[(d["seq"], d["plat"], d["cond"])].append(d)
-    metrics = [k for k in keys[5:]]
+    metrics = [k for k in keys[6:]]
     with open(os.path.join(TD, "T_posthoc_summary.csv"), "w", newline="") as f:
         w = csv.writer(f); w.writerow(["seq", "plat", "cond", "n"] + [f"{m}_{x}" for m in metrics for x in ("min", "max")])
         for k in sorted(g):
