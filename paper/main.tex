@@ -1,11 +1,11 @@
 %% Anonymized manuscript for Real-Time Systems (Springer), special issue
 %% "African Perspectives on Real-Time and Cyber-Physical Systems" (deadline 2026-12-31).
-%% Ported 2026-12-03 from docs/report/report.tex (revision of 2026-11-27).
+%% Restructured 2026-12-23 around real-time performance (feedback of the supervising professor, 2026-12-23).
+%% Previous accuracy-led version: git history of paper/main.tex (commit 3fd29a7).
 %% Compile: pdflatex main; bibtex main; pdflatex main; pdflatex main  (Overleaf does this automatically).
 %% The author block, acknowledgements and funding are in title_page.tex (submitted as a separate file).
-%% Experiments H and T written in 2026-12-18 from DECISIONS.md (commits e663f4a, 007e601); see paste_guide_HT.md.
-%% Related-work timing paragraph written 2026-12-18 (sources checked online). No \pending{...} left.
-%% No numbers may be written into a placeholder that are not in the decision log.
+%% All numbers come from phase2_multisensor/DECISIONS.md. Post-hoc analyses (entry 2026-12-23) are labelled as such.
+%% One \pending{...} is left on purpose: the cause of NCLT's higher registration cost (investigation running).
 \documentclass[pdflatex,sn-mathphys-ay]{sn-jnl}
 
 \usepackage{graphicx}
@@ -24,142 +24,100 @@
 
 \begin{document}
 
-\title[Rotation weighting in LiDAR pose graphs: accuracy and cost]{When Accurate Loop Closures Hurt Local
-Accuracy: Rotation Weighting in a LiDAR Pose Graph, its Transfer across Datasets, and its Run-Time Cost}
+\title[Execution time of LiDAR SLAM on a core-restricted CPU]{Where the Deadline Goes: Execution Time,
+Deadline Misses and the Cost of Pose-Graph Weighting in a LiDAR SLAM Pipeline on a Core-Restricted CPU}
 
 %% Double-anonymous review: no author names or affiliations here. See title_page.tex.
 \author{\fnm{Anonymous} \sur{Author(s)}}
 \affil{\orgname{Withheld for double-anonymous review}}
 
-\abstract{Pose-graph LiDAR SLAM corrects drift with loop closures, and each constraint's information matrix
-decides where a correction goes, yet many open-source systems use identity matrices. In KISS-SLAM, loop
-closure can reduce local accuracy even when every closure is correct. We ask whether the rotation-to-translation
-weighting explains this, whether a fixed rotation weight corrects it on held-out data and on a second dataset,
-and what fixed and per-scan Hessian weights cost on two or four CPU cores. Every prediction was
-registered before its run. On held-out KITTI sequence 08, a weight chosen on tuning data lowers local error from
-0.954\% to 0.841\% and ATE from 2.52\,m to 2.13\,m. On NCLT, it fails its transfer test, and untuned Hessian
-weights are no better than identity. Neither weighting adds more than 5\% per-scan latency, but on two cores
-45--77\% of NCLT scans exceed the 100\,ms LiDAR period.}
+\abstract{LiDAR SLAM on a mobile robot must process each scan within the sensor period, often on a few CPU
+cores, yet open-source systems are mostly evaluated for accuracy alone. We measure the per-scan execution time of
+KISS-SLAM on two and four cores at a fixed clock, on KITTI and NCLT, and ask what causes deadline misses and what
+pose-graph information weighting costs and buys. Timing predictions were registered before the runs. On KITTI,
+0.7--6\% of scans exceed the 100\,ms period; on four cores nearly all misses are scans that trigger loop-closure
+detection. On NCLT, 13--77\% do, in runs of hundreds of scans, and on two cores the mean load exceeds the period.
+Registration takes 75--97\% of the time; four cores lower median latency 1.4--1.8 times. A fixed rotation weight is
+free and restores local accuracy on KITTI; Hessian-based weights add under 5\% latency without improving accuracy.}
 
-\keywords{LiDAR SLAM, pose-graph optimization, information matrix, loop closure, execution time,
-resource-constrained robotics}
+\keywords{LiDAR SLAM, execution time, deadline misses, resource-constrained robotics, pose-graph optimization,
+information matrix}
 
 \maketitle
 
 \section{Introduction}\label{sec:intro}
 
-\paragraph{Context.} A LiDAR SLAM system usually has two parts: a front-end that registers consecutive scans
-into an odometry estimate, and a back-end that stores poses and constraints in a graph and optimizes them when
-a loop closure is detected \citep{kummerle2011g2o,dellaert2024gtsam}. Each constraint carries an information
-matrix, the inverse of its covariance, that tells the optimizer how much to trust each of its six degrees of
-freedom. On a robot, this back-end runs online alongside the sensor: the front-end must keep up with the scan
-rate, and each loop closure triggers an optimization whose duration adds to the latency of the scan that
-caused it. The choice of information matrices therefore matters twice. It decides where the optimizer puts a
-correction, and, when the matrices are estimated per scan rather than fixed, it adds computation to a pipeline
-that has a deadline.
+\paragraph{Context.} A LiDAR sensor delivers a new scan every 100\,ms at the usual 10\,Hz. A SLAM pipeline on the
+robot has to register that scan into an odometry estimate before the next one arrives, and from time to time it
+also detects loop closures and optimizes a pose graph \citep{kummerle2011g2o,dellaert2024gtsam}. On small robots
+this runs on a handful of CPU cores, next to perception and control. Whether the pipeline keeps up is a real-time
+question: what matters is not only the average cost per scan but its variability, its tail, how often the period is
+exceeded, and whether misses are isolated or come in long runs that leave the robot without a fresh pose.
 
-\paragraph{Problem.} KISS-SLAM \citep{guadagnino2025kissslam} combines KISS-ICP odometry
-\citep{vizzo2023kissicp} with density-map loop closures \citep{gupta2026mapclosures} and pose-graph
-optimization. Every factor in its graph uses an identity information matrix. On KITTI
-\citep{geiger2012kitti}, its loop closures reduce global error substantially but increase local error on
-every sequence with several closures (Section~\ref{sec:h1}). The expected cause would be wrong closures; an
-audit shows the closures are accurate. Geometry-dependent weights, estimated per scan from the registration
-Hessian, have recently been proposed for this family of systems \citep{gupta2026retroslam}, but their run-time
-cost on constrained hardware has not been reported, and the KISS-SLAM maintainers have stated that better
-estimators were left out because they were too slow.
+\paragraph{Problem.} Open-source LiDAR SLAM systems are mostly evaluated for accuracy. KISS-ICP
+\citep{vizzo2023kissicp} and KISS-SLAM \citep{guadagnino2025kissslam}, which combines KISS-ICP odometry with
+density-map loop closures \citep{gupta2026mapclosures}, are reported to run faster than the sensor frame rate on
+the datasets their authors present, without latency distributions or restricted platforms. At the same time, the
+back-end has a design choice whose run-time cost is unknown: the information matrices that weight each pose-graph
+constraint. KISS-SLAM uses identity matrices. Geometry-dependent weights estimated per scan from the registration
+Hessian have been proposed for this system family \citep{gupta2026retroslam}, but their run-time cost has not been
+reported, and the KISS-SLAM maintainers have said that better estimators were left out because they were too slow.
+In earlier accuracy work on the same system, summarized in Section~\ref{sec:accuracy}, we found that identity
+weights make loop closure cost local accuracy on KITTI \citep{geiger2012kitti}, and that a fixed rotation weight
+removes most of that cost. A weighting that changes accuracy is only useful on a robot if it fits the time budget.
 
 \paragraph{Research question.} This paper is organized around one question:
 \begin{quote}
-\emph{Does the relative weighting of rotation and translation in a LiDAR pose graph explain the local accuracy
-lost to loop closure, does a single fixed rotation weight correct that loss on held-out data and on a second
-dataset, and what does it cost at run time on a constrained CPU compared with per-scan Hessian-based weights?}
+\emph{How predictable is the per-scan execution time of a LiDAR SLAM pipeline on a core-restricted CPU, what
+causes its deadline misses, and how do pose-graph information weightings trade accuracy against computation?}
 \end{quote}
 
-\paragraph{Hypotheses.} The question is broken into six hypotheses, each tested against a prediction and an
-acceptance rule fixed before the relevant runs (Section~\ref{sec:setup}). The wording of the research question
-and of H1--H6 was written afterwards to organize this paper; the predictions they summarize, and the rules they
-are judged by, are those recorded in a dated decision log before each experiment.
+\paragraph{Hypotheses and post-hoc analyses.} Each hypothesis below summarizes predictions and acceptance rules
+that were recorded in a dated decision log before the runs that test them (Section~\ref{sec:protocol}). The timing
+predictions were written when the study was still framed around accuracy; the wording of the research question and
+of H1--H5 was written afterwards to organize this paper. The analyses of latency variability, consecutive misses,
+the split of time between pipeline stages, utilization and scan-arrival replays in Section~\ref{sec:timing} were
+added after the timing verdicts, from the same measurements and without new runs. They are labelled
+\emph{post hoc} wherever they appear and are descriptive, not tests.
 \begin{description}
-  \item[H1 (effect).] With identity weights, loop closure increases local error relative to the system's own
-        odometry, while reducing global error.
-  \item[H2 (mechanism).] The loss is caused by how corrections are distributed under identity weighting, not by
-        inaccurate closures, by the odometry front-end, or by early termination of the optimizer.
-  \item[H3 (fix on KITTI).] Weighting the rotational block of every information matrix by a constant $W$,
-        chosen on the KITTI tuning sequences, removes most of the loss without increasing global error, and does
-        not make validation or held-out test sequences worse.
-  \item[H4 (transfer to NCLT).] The same $W$, not re-tuned, lowers the mean KITTI translation error over the
-        NCLT test sessions without raising any session's mean ATE by more than 10\%.
-  \item[H5 (Hessian weights).] On the NCLT tuning sessions, untuned ICP-Hessian odometry weights give ATE within
-        noise of identity weights but worse local accuracy, are within noise of the fixed weight, and yield
+  \item[H1 (deadlines).] With identity weights on two cores, the 99th-percentile per-scan latency stays under the
+        100\,ms period on KITTI while the maximum exceeds it, and NCLT's 32-beam scans are processed faster than
+        KITTI's 64-beam scans.
+  \item[H2 (cost of weighting).] On two or four cores, a fixed rotation weight adds no measurable per-scan latency,
+        optimization time or memory over identity weights, while ICP-Hessian weights add a measurable per-scan cost
+        of less than 20\%.
+  \item[H3 (accuracy on KITTI).] With identity weights, loop closure raises local error while lowering global error;
+        the cause is the weighting, not wrong closures; and a fixed rotation weight chosen on tuning sequences
+        removes most of the loss without hurting held-out sequences.
+  \item[H4 (transfer to NCLT).] The same fixed weight, not re-tuned, lowers the mean local error over the NCLT test
+        sessions without raising any session's mean ATE by more than 10\%.
+  \item[H5 (Hessian weights, accuracy).] On the NCLT tuning sessions, untuned ICP-Hessian odometry weights give ATE
+        within noise of identity weights but worse local accuracy, are within noise of the fixed weight, and yield
         under-confident covariances.
-  \item[H6 (run-time cost).] On two or four cores, the fixed weight adds no measurable per-scan latency,
-        optimization time or memory over identity weights, while ICP-Hessian weights add a measurable per-scan
-        cost of less than 20\%. With identity weights on two cores, the 99th-percentile latency stays under the
-        100\,ms LiDAR period on KITTI while the maximum exceeds it, and NCLT's 32-beam scans are processed faster
-        than KITTI's 64-beam scans.
 \end{description}
 Table~\ref{tab:verdicts} in Section~\ref{sec:discussion} gives the verdict on each.
 
-\paragraph{Contributions.} The work does not propose a new method: weighting rotation more heavily than
-translation is common engineering practice, and uncertainty-aware weights for KISS-ICP-based SLAM have been
-published by the KISS-SLAM authors \citep{gupta2026retroslam} (Section~\ref{sec:related}). It contributes:
+\paragraph{Contributions.} The work does not propose a new SLAM method. It contributes:
 \begin{enumerate}
-  \item a measurement, with a tuning/validation/test split, showing that default loop closure in KISS-SLAM
-        trades local for global accuracy on KITTI even when every closure is accurate, and a diagnosis that
-        identifies identity weighting as the mechanism;
-  \item a pre-registered evaluation of a fixed rotation weight on KITTI, including a held-out sequence, and a
-        negative transfer result on NCLT, reported as it came out;
-  \item a comparison of identity, fixed and ICP-Hessian weights in accuracy and in measured per-scan latency,
-        loop-closure latency, deadline misses and memory on a CPU restricted to two and four cores.
+  \item a measurement-based timing analysis of an open-source LiDAR SLAM pipeline on a CPU restricted to two and
+        four cores at a fixed clock, on two datasets: latency distributions, tail latency, deadline misses, their
+        source and their clustering in time, utilization, and the effect of the core count;
+  \item evidence that the deadline is lost in the front-end registration and in the loop-closure detection step,
+        not in pose-graph optimization, and that a 32-beam dataset can be far more expensive per scan than a
+        64-beam one;
+  \item a comparison of identity, fixed and ICP-Hessian information weights in run-time cost and in accuracy, with
+        pre-registered predictions and a tuning/validation/test split, showing that the accuracy effects of the
+        weighting come at no measurable computational cost and that the costlier geometry-dependent weights buy
+        nothing on our data.
 \end{enumerate}
 
-\paragraph{Structure.} Section~\ref{sec:related} reviews related work and Section~\ref{sec:setup} the
-experimental setup. Sections~\ref{sec:h1}--\ref{sec:timing} test H1--H6. Section~\ref{sec:discussion} answers the
-research question, and Sections~\ref{sec:limits} and~\ref{sec:conclusion} give limitations and conclusions.
+\paragraph{Structure.} Section~\ref{sec:related} reviews related work and Section~\ref{sec:protocol} describes the
+pipeline, platform and protocol. Section~\ref{sec:timing} analyses execution time and deadline misses (H1),
+Section~\ref{sec:cost} the run-time cost of the weightings (H2), and Section~\ref{sec:accuracy} what the weightings
+change in accuracy (H3--H5). Section~\ref{sec:discussion} discusses the accuracy--computation trade-off, and
+Sections~\ref{sec:limits} and~\ref{sec:conclusion} give limitations and conclusions.
 
 \section{Related work}\label{sec:related}
-
-\paragraph{Pose-graph optimization and noise models.} Pose-graph SLAM is solved as nonlinear least squares in
-frameworks such as g2o \citep{kummerle2011g2o} and GTSAM \citep{dellaert2024gtsam}; each factor's residual is
-weighted by its information matrix. The standard noise model for pose graphs has separate rotational and
-translational precisions, as made explicit in SE-Sync \citep{rosen2019sesync}, so the rotation-to-translation
-ratio studied here is a named parameter of the standard model. \citet{huang2010linear} show that pose-graph
-SLAM becomes a linear problem once orientations are known, so much of the difficulty comes from rotation.
-\citet{zhang2016degeneracy} show that the information available in each direction depends on scene geometry,
-which suggests that no single fixed ratio can be right in every environment.
-
-\paragraph{The KISS family and its uncertainty-aware successor.} KISS-ICP \citep{vizzo2023kissicp} is a
-point-to-point ICP odometry with few parameters; MapClosures \citep{gupta2026mapclosures} detects loops from
-point-cloud density maps; and KISS-SLAM \citep{guadagnino2025kissslam} combines the two with a pose graph whose
-factors all use identity information matrices. Closest to this work, \citet{gupta2026retroslam} replace
-KISS-ICP's identity odometry information with an estimate from a sampled local Hessian of the registration
-cost and add retroactive loop closure. Their ablation shows large ATE gains over a variant without uncertainty
-estimation on some sequences and none on others. They do not evaluate on KITTI or NCLT, do not state which
-fixed weight their ablation used, do not test whether the estimated covariances are consistent, and do not
-report run time. The claim that uncertainty-aware weights beat identity weights in a KISS-ICP pose graph
-therefore belongs to them; this paper studies how much a single fixed ratio achieves, and at what cost
-relative to theirs.
-
-\paragraph{Fixed rotation weights in practice.} Weighting rotation more heavily than translation with
-hand-picked constants is ordinary practice in established LiDAR SLAM systems. In LIO-SAM
-\citep{shan2020liosam} the odometry factors use variances of $10^{-6}$ for rotation and $10^{-4}$ for
-translation, while loop closures use an isotropic variance. Cartographer \citep{hess2016cartographer} weights
-loop closures with separate translation ($1.1\times10^4$) and rotation ($10^5$) weights, and
-hdl\_graph\_slam \citep{koide2019hdl} maps the scan-matching fitness to separate translation and rotation
-standard deviations. These values come from the projects' source configurations; none of the projects
-publishes an evaluation of the choice.
-
-\paragraph{Estimating registration covariance.} \citet{censi2007icp} derived a closed-form ICP covariance from
-the cost Hessian. Later work showed that such estimates are overconfident: \citet{brossard2020icp} add an
-initialization term, and CELLO-3D \citep{landry2019cello} learns the covariance from data. Learned covariances
-also help visual odometry \citep{qiu2024macvo}, and SuperLoc \citep{zhao2024superloc} predicts alignment risk
-for LiDAR-inertial localization. \citet{ronning2026scoring} find that covariances reported by LiDAR-inertial
-filters are two to seven orders of magnitude too tight and argue for proper scoring rules.
-
-\paragraph{Robust back-ends.} Switchable constraints \citep{sunderhauf2012switchable}, dynamic covariance
-scaling \citep{agarwal2013dcs} and graduated non-convexity \citep{yang2020gnc} reweight or reject outlier loop
-closures. Since every closure audited here is accurate, they target a different failure; whether a robust kernel
-changes how inlier corrections are distributed was not tested.
 
 \paragraph{Timing of LiDAR SLAM on constrained platforms.} Run-time evidence for LiDAR odometry and SLAM is
 mostly reported by the authors of each system, on their own hardware. KISS-ICP and KISS-SLAM are reported to run
@@ -169,303 +127,136 @@ times on a quad-core ARM board for 10\,Hz datasets that include NCLT, and notes 
 individual scans occasionally exceeded the sampling period; a follow-up for resource-constrained boards reports mean
 per-frame times of FAST-LIVO2 on an eight-core ARM CPU \citep{zhou2025fastlivo2rc}. \citet{sier2023benchmark} compare
 the CPU load, memory and pose rate of several open-source LiDAR SLAM systems with default parameters on a laptop and
-on NVIDIA Jetson boards. These evaluations report means or rates rather than tail latency or deadline-miss rates,
-and none varies the information matrices. Closer to real-time systems practice, \citet{takano2026ndt} shows that the
-execution time of an industrial NDT scan matcher depends strongly on the input geometry, and reports observed maxima
-without claiming a hard time bound; we follow the same convention. In the sources we checked, none measures how a
-back-end weighting choice affects per-scan latency, loop-closure latency or deadline misses.
+on NVIDIA Jetson boards. These evaluations report means or rates rather than tail latency, deadline-miss rates or
+the clustering of misses, and none varies the information matrices. Closer to real-time systems practice,
+\citet{takano2026ndt} shows that the execution time of an industrial NDT scan matcher depends strongly on the input
+geometry, and reports observed maxima without claiming a hard time bound; we follow the same convention. In the
+sources we checked, none measures how a back-end weighting choice affects per-scan latency, loop-closure latency or
+deadline misses.
 
-\paragraph{Position of this work.} No published work was found that evaluates a fixed rotation-to-translation
-ratio on KISS-SLAM with a held-out split, reports what happens when a weight chosen on KITTI is moved to NCLT,
-or measures the run-time cost of fixed versus Hessian-based weights in this system family.
+\paragraph{The KISS family and uncertainty-aware weights.} KISS-ICP \citep{vizzo2023kissicp} is a point-to-point
+ICP odometry with few parameters; MapClosures \citep{gupta2026mapclosures} detects loops from point-cloud density
+maps; and KISS-SLAM \citep{guadagnino2025kissslam} combines the two with a pose graph whose factors all use identity
+information matrices. \citet{gupta2026retroslam} replace KISS-ICP's identity odometry information with an estimate
+from a sampled local Hessian of the registration cost and add retroactive loop closure. Their ablation shows large
+ATE gains over a variant without uncertainty estimation on some sequences and none on others; they do not evaluate on
+KITTI or NCLT, do not test whether the estimated covariances are consistent, and do not report run time. The claim
+that uncertainty-aware weights beat identity weights in a KISS-ICP pose graph belongs to them.
 
-\section{Experimental setup}\label{sec:setup}
+\paragraph{Information weighting and registration covariance.} Pose-graph SLAM is solved as nonlinear least squares
+in frameworks such as g2o \citep{kummerle2011g2o} and GTSAM \citep{dellaert2024gtsam}. The standard noise model has
+separate rotational and translational precisions \citep{rosen2019sesync}, and \citet{huang2010linear} show that
+pose-graph SLAM becomes linear once orientations are known, so much of the difficulty comes from rotation. Weighting
+rotation more heavily than translation with hand-picked constants is ordinary practice: LIO-SAM
+\citep{shan2020liosam}, Cartographer \citep{hess2016cartographer} and hdl\_graph\_slam \citep{koide2019hdl} all do so
+in their source configurations, without a published evaluation of the choice. \citet{censi2007icp} derived a
+closed-form ICP covariance from the cost Hessian; later work found such estimates overconfident and corrected or
+learned them \citep{brossard2020icp,landry2019cello,qiu2024macvo,zhao2024superloc}, and \citet{ronning2026scoring}
+find LiDAR-inertial filter covariances two to seven orders of magnitude too tight. \citet{zhang2016degeneracy} show
+that the information available in each direction depends on scene geometry, which suggests that no single fixed
+ratio is right in every environment. Robust back-ends \citep{sunderhauf2012switchable,agarwal2013dcs,yang2020gnc}
+reweight or reject outlier closures; since every closure audited here is accurate, they target a different failure.
 
-\paragraph{Datasets and splits.} Table~\ref{tab:data} summarizes both datasets. Splits are by sequence or
-session, never by frame, and were fixed before any result on the corresponding data was seen. Test data were
-run once, after all choices were frozen.
+\paragraph{Position of this work.} No published work was found that analyses the per-scan timing behaviour of a
+KISS-family pipeline on a core-restricted CPU, or that measures fixed and Hessian-based weights in both run-time cost
+and accuracy, with a held-out split, on the same system.
+
+\section{Pipeline, platform and protocol}\label{sec:protocol}
+
+\paragraph{Pipeline and what is timed.} For each scan, KISS-SLAM runs KISS-ICP registration against a local map
+(\emph{register\_frame}) and some bookkeeping (\emph{rest}). Every time the local map reaches its size limit, the
+same scan also triggers a \emph{local-map burst}: MapClosures loop-closure detection against all earlier local maps,
+creation of a new node, and, if a closure is accepted, pose-graph optimization with g2o. A final fine-grained
+optimization runs once after the sequence and is not part of the online deadline. Each scan's \emph{latency} is the
+time from the start of its registration to the end of its processing, burst included. All stages run in one
+process; registration is multi-threaded, with its thread count set to the number of cores.
+
+\paragraph{Platform.} All runs used one laptop with an Intel Core i7-13650HX (6 performance cores with two hardware
+threads each, 8 efficiency cores) and 32\,GB of RAM, on the CPU only; the timing runs used Ubuntu~26.04. Timing runs restrict the
+process to two (P2) or four (P4) performance cores, one hardware thread per core, with the registration thread count
+set to match. The clock of the timing cores was fixed at the 2.6\,GHz base frequency with turbo disabled, so that
+frequency scaling cannot masquerade as a cost difference; the setting was checked before every run, and the one run
+during which the governor was reset is kept after a check that its latencies match the other runs at the same scans.
+Runs were executed one at a time, on mains power, with no other experiment running (desktop applications stayed
+open; the one-minute load average, recorded for every run, had a median of 2.2).
+
+\paragraph{Measurement.} Events are timed with a monotonic nanosecond clock and written to disk at the end of each
+run; each scan is loaded before its timer starts, so disk speed is outside every timed event. Peak memory is the
+process's peak resident set size. Before any timing run, the instrumentation overhead was measured on KITTI~05 (P4,
+identity weights, three runs with and without timing): the timed runs were 2.3\% faster on average, within
+run-to-run variation and inside the pre-registered 2\% bound (this check ran before the clock was fixed). All three
+weightings are timed in the same source build, with the Hessian computation switched off for identity and fixed
+weights. Scans are processed as fast as the pipeline allows, not paced at 10\,Hz; deadline misses are therefore
+counted per scan against the 100\,ms period, and the effect of pacing is examined by replay
+(Section~\ref{sec:timing}). Measured maxima are observations on this hardware, not worst-case execution time bounds.
+
+\paragraph{Workloads.} Table~\ref{tab:data} summarizes both datasets. Timing runs use KITTI 00, 05 and 08 (all with
+several loop closures) and the three NCLT tuning sessions, each with identity, fixed and Hessian weights, at P2 and
+P4, three runs each: 108 runs. Accuracy experiments (Section~\ref{sec:accuracy}) use the splits in the table, by
+sequence or session, fixed before any result on the corresponding data was seen; test data were run once, after all
+choices were frozen.
 
 \begin{table}[h]
 \caption{Datasets and splits. KITTI sequences 01, 03, 04, 09 and 10 produce no accepted closures and serve as
-controls: the weighting cannot change them.}\label{tab:data}
+controls in the accuracy experiments.}\label{tab:data}
 \small
 \begin{tabularx}{\linewidth}{lXX}
 \toprule
  & KITTI odometry \citep{geiger2012kitti} & NCLT \citep{carlevaris2016nclt} \\
 \midrule
-Platform, sensor & Car, Velodyne HDL-64E & Segway, Velodyne HDL-32E \\
+Platform, sensor & Car, Velodyne HDL-64E, 10\,Hz & Segway, Velodyne HDL-32E, 10\,Hz \\
 Environment & Urban, residential, highway & University campus, 15 months of sessions \\
 Ground truth & GPS/INS & LiDAR and RTK-GPS graph (partly shares the evaluated LiDAR) \\
-Tuning & 00--05 & 2012-01-15, 2012-04-29, 2012-08-04 \\
-Validation & 06--07 & 2012-05-26, 2012-10-28 \\
-Test (run once) & 08--10 & 2012-02-12, 2012-06-15, 2013-04-05 \\
-Runs per configuration & 1 (noise bands measured) & 3 (6 on 2012-05-26) \\
+Timing runs & 00, 05, 08 & 2012-01-15, 2012-04-29, 2012-08-04 \\
+Accuracy: tuning & 00--05 & 2012-01-15, 2012-04-29, 2012-08-04 \\
+Accuracy: validation & 06--07 & 2012-05-26, 2012-10-28 \\
+Accuracy: test (run once) & 08--10 & 2012-02-12, 2012-06-15, 2013-04-05 \\
+Runs per configuration & Timing 3; accuracy 1 (noise bands measured) & 3 (6 on 2012-05-26) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\paragraph{Software.} KISS-ICP~1.3.0 and KISS-SLAM~0.0.2, evaluated with evo~1.37.1 \citep{grupp2017evo}.
-KISS-SLAM solves its pose graph with g2o \citep{kummerle2011g2o}. A patch reads the diagonal of the odometry and
-loop-closure information matrices from environment variables and falls back to the identity when unset
-(checked to reproduce the unpatched output exactly). A one-line fix to KISS-ICP's trajectory export, needed on
-recent NumPy versions, does not affect the poses. For the Hessian-weight experiments, KISS-ICP~1.3.0 was built
-from source with an ICP-Hessian block taken unchanged from code supplied by the KISS-SLAM maintainers and added
-to KISS-ICP~1.3.0's own registration loop; the original file targets a different map interface and does not
-compile against any released KISS-ICP, so this adaptation is ours. With the Hessian computed but unused, this
-build reproduces the released odometry on all three NCLT tuning sessions to every printed digit. The GTSAM
-reconstruction in Section~\ref{sec:h4} uses GTSAM~4.3.0.
+\paragraph{Software.} KISS-ICP~1.3.0 and KISS-SLAM~0.0.2, evaluated with evo~1.37.1 \citep{grupp2017evo}. A patch
+reads the diagonal of the odometry and loop-closure information matrices from environment variables and falls back
+to the identity when unset (checked to reproduce the unpatched output exactly). For Hessian weights, KISS-ICP~1.3.0
+was built from source with an ICP-Hessian block taken unchanged from code supplied by the KISS-SLAM maintainers and
+added to KISS-ICP~1.3.0's own registration loop; the original file does not compile against any released KISS-ICP,
+so this adaptation is ours. With the Hessian computed but unused, this build reproduces the released odometry on all
+three NCLT tuning sessions to every printed digit. The accuracy runs on KITTI and on the NCLT tuning and validation
+sessions used Ubuntu~24.04; a recheck rule fixed before any test run accepted the upgraded environment
+(Section~\ref{sec:accuracy}).
 
-\paragraph{Hardware and operating system.} All runs used one laptop with an Intel Core i7-13650HX
-(6 performance cores with two hardware threads each, 8 efficiency cores) and 32\,GB of RAM; the pipelines run on
-the CPU only. The KITTI experiments and the NCLT tuning and validation runs used Ubuntu~24.04; the NCLT test
-runs and all later runs used Ubuntu~26.04, with the tools reinstalled at the same versions on Python~3.12. A
-recheck rule, fixed before any test run, accepted the new environment only if new runs on a validation session
-fell within the old ranges on both metrics; it passed (Section~\ref{sec:h4}).
+\paragraph{Metrics.} Timing: median, 99th percentile (p99) and maximum per-scan latency; share of scans over the
+100\,ms period; median optimization time per closure; peak memory. Post hoc: coefficient of variation (CV) and
+p99/median ratio; share of misses on burst scans; longest run of consecutive misses; utilization, the mean latency
+divided by the period; and the share of time in each stage. Accuracy: ATE, the RMSE of absolute position error after
+SE(3) alignment (global consistency), and the KITTI translation error averaged over 100--800\,m segments, in percent
+(local accuracy).
 
-\paragraph{Timing protocol.} Timing runs restrict the process to two (P2) or four (P4) performance cores, one
-hardware thread per core, with the registration thread count set to match; they run one at a time, on mains
-power, with no other experiment running (desktop applications stayed open; the one-minute load average, recorded
-for every run, had a median of 2.2). The clock of the timing cores was fixed at the 2.6\,GHz base frequency with
-turbo disabled, so that frequency scaling cannot masquerade as a weighting cost; the setting was checked before
-every run, and the one run during which the governor was reset is kept after a check that its latencies match the
-other runs at the same scans. Each sequence, platform and weighting was run three times, with the order of the
-weightings rotated between repeats. Events are timed with a monotonic nanosecond clock and written to disk at
-the end of each run; each scan is loaded before its timer starts. Peak memory is the process's peak resident
-set size. Before any timing run, the instrumentation overhead was measured on KITTI~05 (P4, identity weights,
-three runs with and without timing): the timed runs were 2.3\% faster on average, within run-to-run variation and
-inside the pre-registered 2\% bound (this check ran before the clock was fixed). All three weightings are timed in
-the same source build, with the Hessian computation switched off for identity and $W$. Measured maxima are observations on this hardware, not worst-case execution
-time bounds.
+\paragraph{Pre-registration and comparison rule.} Before every experiment, the hypothesis, the predicted outcome and
+the acceptance rule were committed to the decision log; results were recorded whether or not they confirmed the
+prediction, and rules were not relaxed afterwards. KISS-ICP is repeatable to rounding error ($\le 10^{-11}$\,m
+between runs); KISS-SLAM is not fully repeatable, slightly on KITTI and strongly on NCLT. Each timing configuration
+is run three times, and a timing difference counts only if the three-run ranges do not overlap and the means differ
+by more than 5\%; for accuracy on NCLT, only if the three-run ranges do not overlap.
 
-\paragraph{Metrics.} ATE is the RMSE of absolute position error after SE(3) alignment and measures global
-consistency. Local accuracy is measured by the KITTI translation error (average over 100--800\,m segments, in
-percent), with RPE over 100\,m segments as a cross-check. Timing metrics are the median, 99th percentile and
-maximum per-scan latency, the share of scans exceeding the 100\,ms LiDAR period of both datasets, the median and
-maximum optimization time per loop closure, and peak memory.
+\FloatBarrier
+\section{Execution time and deadline misses}\label{sec:timing}
 
-\paragraph{Pre-registration and comparison rule.} Before every experiment, the hypothesis, the predicted
-outcome and the acceptance rule were committed to a dated decision log. Results were recorded whether or not they
-confirmed the prediction, and rules were not relaxed afterwards. KISS-ICP is repeatable to rounding error
-($\le 10^{-11}$\,m between runs). KISS-SLAM is not fully repeatable: on KITTI, ATE varied by 1.1\% on 00 and 3.3\%
-on 02 over six runs and not at all on the other sequences; on NCLT the spread is much larger. On NCLT, and for all
-timing statistics, each configuration is run three times and a difference counts only if the three-run ranges do
-not overlap (for timing, additionally only if the means differ by more than 5\%).
-
-\section{H1: loop closure costs local accuracy}\label{sec:h1}
-A sweep of KISS-ICP preprocessing parameters found no configuration that improved mean RPE on the tuning
-sequences by the pre-set 2\% margin, so the defaults are used throughout. Table~\ref{tab:base} compares KISS-ICP
-odometry with default KISS-SLAM.
-
-\begin{table}[h]
-\caption{KISS-ICP odometry versus default KISS-SLAM on KITTI. Loop closure reduces ATE by 56--74\% on 00, 02
-and 05, but increases local error on every sequence with several closures. On 08 it also worsens ATE.}
-\label{tab:base}
-\small
-\begin{tabular}{lrrrrrr}
-\toprule
- & \multicolumn{2}{c}{ATE (m)} & \multicolumn{2}{c}{KITTI trans.\ error (\%)} & & \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}
-Seq. & Odometry & SLAM & Odometry & SLAM & Change & Closures \\
-\midrule
-00 & 3.501 & 0.907 & 0.528 & 0.573 & +8.5\% & 7 \\
-01 & 3.149 & 3.117 & 0.786 & 0.798 & +1.5\% & 0 \\
-02 & 6.463 & 1.854 & 0.537 & 0.580 & +8.0\% & 2 \\
-03 & 0.515 & 0.528 & 0.677 & 0.674 & $-$0.4\% & 0 \\
-04 & 0.241 & 0.243 & 0.385 & 0.384 & $-$0.3\% & 0 \\
-05 & 1.491 & 0.661 & 0.342 & 0.517 & +51\% & 5 \\
-06 & 0.418 & 0.328 & 0.281 & 0.325 & +16\% & 4 \\
-07 & 0.315 & 0.315 & 0.375 & 0.386 & +2.9\% & 1 \\
-08 & 2.266 & 2.524 & 0.820 & 0.954 & +16\% & 5 \\
-09 & 1.308 & 1.259 & 0.534 & 0.542 & +1.5\% & 0 \\
-10 & 0.709 & 0.718 & 0.512 & 0.525 & +2.5\% & 0 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-On KITTI, H1 holds on every sequence with several closures (00, 02, 05, 06, 08); on 08 global error also rises.
-Whether it holds on NCLT is reported in Section~\ref{sec:h4}.
-
-\section{H2: diagnosis}\label{sec:h2}
-Each step below tested one explanation for the local-accuracy loss, with the prediction fixed in advance.
-
-\paragraph{Are the closures wrong?} No. For each of the 14 closures accepted on 00, 02 and 05, the relative pose
-was compared with ground truth and with the relative pose implied by odometry between the same scans. Every
-closure was more accurate than the odometry chain it replaces (closure errors 0.12--4.88\,m against
-0.91--18.1\,m).
-
-\paragraph{Is it the odometry inside KISS-SLAM?} No. With closures disabled, KISS-SLAM matches standalone
-odometry: KITTI error 0.349\% on 05 (odometry 0.342\%, default 0.517\%), 0.532\% on 00 and 0.543\% on 02. Between
-86\% and 96\% of the gap appears only when closures are applied.
-
-\paragraph{Is the optimizer stopping early?} No. Raising the iteration limit from 10 to 50 or 100 left 05
-unchanged to six digits.
-
-\paragraph{Where do the corrections go?} For each 100\,m segment, the change introduced by the optimizer was
-compared with the segment's odometry error. The correlation between correction size and odometry error was 0.13
-(05), $-$0.11 (00) and 0.23 (02); on 05 the root-mean-square correction per segment (0.49\,m) was about seven
-times the evenly distributed drift (about 0.07\,m). Removing three of the five closures on 05 restored
-odometry-level local accuracy, but the same intervention had no effect on 00 and 02.
-
-\paragraph{Mechanism.} Every factor in KISS-SLAM is added with an identity information matrix. Odometry over
-100\,m drifts on the order of 0.5\,m in translation but only about 0.0017\,rad in heading, so a physically
-consistent weighting would make rotation roughly $(0.5/0.0017)^2 \approx 10^5$ times more expensive than the
-identity does. With identity weights, the optimizer can satisfy a closure by bending headings almost for free.
-The diagnosis rules out the three alternatives named in H2 and is consistent with this mechanism; the direct test
-is whether changing the weights removes the loss (H3).
-
-\section{H3: rotation weighting on KITTI}\label{sec:h3}
-The rotational block is weighted by $W$: $\Lambda=\mathrm{diag}(1,1,1,W,W,W)$, applied to all factors.
-
-\paragraph{Weight selection (00--05).} Weighting the last three entries by $10^4$ reduced 05's KITTI error to
-0.341\%; weighting the first three instead increased it to 0.725\%, which identifies the last block as rotation.
-The selection rule, fixed in advance, picked the $W\in\{10^3,10^4,10^5\}$ with the largest mean improvement in
-KITTI error, subject to no sequence losing more than 20\% ATE or 5\% KITTI error. Mean changes were $-5.5\%$,
-$-4.7\%$ and $-4.7\%$; $W=10^3$ was selected. On 05, $W=10^3$ gives 0.333\% (odometry 0.342\%) and ATE 0.364\,m
-(default 0.661\,m); the cost on 00 is +1.9\%. Smaller weights were not explored, to avoid post-hoc tuning.
-
-\paragraph{Validation and test.} Table~\ref{tab:test} reports the single runs on validation and test sequences.
-Both validation sequences pass the pre-set rule. On held-out sequence 08, default loop closure made the
-trajectory worse than odometry in both metrics; with $W=10^3$ it becomes better than odometry in ATE and loses
-only 2.6\% in local accuracy. Repeated default runs on 08--10 were identical, so the 08 difference is not
-run-to-run noise.
-
-\begin{table}[h]
-\caption{KITTI validation and test results, each run once after $W$ was fixed on the tuning sequences.}
-\label{tab:test}
-\small
-\begin{tabular}{llrrrrrr}
-\toprule
- & & \multicolumn{3}{c}{KITTI trans.\ error (\%)} & \multicolumn{3}{c}{ATE (m)} \\
-\cmidrule(lr){3-5}\cmidrule(lr){6-8}
-Role & Seq. & Odom. & Default & $W=10^3$ & Odom. & Default & $W=10^3$ \\
-\midrule
-Validation & 06 & 0.281 & 0.325 & 0.332 & 0.418 & 0.328 & 0.331 \\
-Validation & 07 & 0.375 & 0.386 & 0.391 & 0.314 & 0.315 & 0.314 \\
-Test & 08 & 0.820 & 0.954 & \textbf{0.841} & 2.266 & 2.524 & \textbf{2.126} \\
-Test & 09 & 0.534 & 0.542 & 0.542 & 1.309 & 1.259 & 1.256 \\
-Test & 10 & 0.512 & 0.525 & 0.525 & 0.710 & 0.718 & 0.718 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[h]
-\centering
-\includegraphics[width=0.49\linewidth]{traj_seq05.pdf}\hfill
-\includegraphics[width=0.49\linewidth]{traj_seq08.pdf}
-\caption{Top-down trajectories on KITTI 05 (tuning, left) and 08 (test, right): ground truth, KISS-ICP
-odometry, default KISS-SLAM and rotation-weighted KISS-SLAM ($W=10^3$), aligned to ground truth.}
-\label{fig:traj}
-\end{figure}
-
-H3 is supported on KITTI, with two qualifications: the held-out evidence rests on one test sequence with closures
-(08), and the local loss on validation sequence 06 is not recovered.
-
-\section{H4: transfer to NCLT}\label{sec:h4}
-\paragraph{Protocol.} $W=10^3$ was taken from KITTI and not re-tuned. KISS-SLAM is far from repeatable on NCLT:
-with the same number of accepted closures, ATE ranged from 2.0 to 6.4\,m on 2012-04-29, while KISS-ICP runs agree
-to about $10^{-11}$\,m, so the spread arises inside KISS-SLAM. Every configuration was run three times. A six-run
-recheck on 2012-05-26 after the operating-system upgrade showed that three runs had underestimated the spread, and
-one validation claim was retracted.
-
-\paragraph{Tuning and validation.} Default loop closure lowered ATE on 8 of 9 tuning runs but raised local error
-clearly on only one session (2012-04-29), against two of three predicted; H1 is therefore not met on NCLT. On
-2012-04-29, $W=10^3$ lowered both metrics beyond noise (Table~\ref{tab:nclt}). Both validation sessions passed the
-pre-set rule (not worse beyond noise).
-
-\begin{table}[h]
-\caption{KISS-SLAM on NCLT, default versus $W=10^3$: ranges over three runs ($^\ast$six runs). Bold: better beyond
-noise; italic: worse beyond noise.}\label{tab:nclt}
-\small
-\begin{tabular}{llcccc}
-\toprule
- & & \multicolumn{2}{c}{KITTI trans.\ error (\%)} & \multicolumn{2}{c}{ATE (m)} \\
-\cmidrule(lr){3-4}\cmidrule(lr){5-6}
-Role & Session & Default & $W=10^3$ & Default & $W=10^3$ \\
-\midrule
-Tuning & 2012-01-15 & 1.395--1.397 & 1.373--1.413 & 2.32--3.08 & 2.71--3.08 \\
-Tuning & 2012-04-29 & 1.415--1.474 & \textbf{1.398--1.408} & 2.01--6.37 & \textbf{1.74--2.00} \\
-Tuning & 2012-08-04 & 1.638--1.887 & 1.666--1.762 & 2.92--5.96 & 2.60--5.42 \\
-Validation & 2012-05-26$^\ast$ & 1.333--1.422 & 1.293--1.383 & 2.39--3.76 & 1.44--2.59 \\
-Validation & 2012-10-28 & 1.369--1.394 & 1.344--1.371 & 1.71--3.12 & 1.70--2.04 \\
-\midrule
-Test & 2012-02-12 & 1.609--1.715 & \textbf{1.563--1.601} & 2.87--3.61 & 3.04--3.80 \\
-Test & 2012-06-15 & 1.239--1.266 & 1.196--1.253 & 2.03--2.05 & \textit{2.06--2.57} \\
-Test & 2013-04-05 & 2.089--2.130 & 1.775--2.431 & 9.19--9.78 & 4.92--14.37 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Test.} H4 required $W=10^3$ to lower the mean KITTI metric over the test sessions without raising any
-session's mean ATE by more than 10\%. The first part holds (1.674\% to 1.606\%, lower on all three sessions); the
-second fails on 2012-06-15, where mean ATE rose by 14.9\% (2.03 to 2.34\,m). On 2013-04-05 the weighted runs were
-far more spread than the default ones. The criterion is not met: a rotation weight chosen on KITTI does not
-transfer to NCLT as a reliable improvement. The KISS-SLAM maintainers have suggested that the Segway's non-uniform
-rotation may violate the odometry's constant-velocity initial guess; this was not tested.
-
-\paragraph{A unit convention.} Rebuilding the pose graph in GTSAM showed that g2o's SE(3) edge measures rotation
-error by the quaternion vector, about half the angle. $W=10^3$ is therefore 250 on the rotation angle. With this
-conversion, GTSAM reproduces all 18 KISS-SLAM tuning graphs to within 1\,cm.
-
-\section{H5: ICP-Hessian weights}\label{sec:h5}
-\paragraph{Protocol.} The ICP-Hessian at the converged registration, normalized by the number of correspondences
-and with eigenvalues clamped at $10^{-3}$, is used as odometry information after conversion to the body frame and
-to g2o's half-angle convention; loop closures keep identity information. Local-map factors use a first-order
-propagation of the per-scan covariances, which is our choice. Nothing was tuned. Gates: the build reproduces the
-released odometry exactly (passed), and a synthetic test confirms the frame conversion to a relative error of
-$3\times10^{-11}$ (passed). Tuning sessions only, three runs per condition, same comparison rule.
-
-\paragraph{Shape and consistency of the weights.} Before any SLAM run, one KISS-ICP pass per session measured the
-weights themselves. The median ratio of rotational to translational information (trace of each block, rotation per
-rad$^2$) is 714, 710 and 582 on the three sessions, inside the predicted range of 50--1000; in the same convention
-$W=10^3$ corresponds to 250, so the Hessian weights rotation two to three times more heavily than the fixed weight.
-The eigenvalue clamp, predicted to bind on fewer than 1\% of frames, binds on 32\%, 11\% and 43\%, mostly on vertical
-translation; that prediction is not met, and the clamp was not changed. Against ground-truth frame-to-frame motion,
-the median NEES is 0.29--0.46 (a consistent six-dimensional covariance would give a mean of 6): the normalized
-Hessian is strongly under-confident, as predicted.
-
-\paragraph{Accuracy.} Table~\ref{tab:hessian} gives the three-run ranges. Against identity, the Hessian weights leave
-ATE within noise on all three sessions but worsen local error beyond noise on 2012-01-15; the prediction that they
-would worsen local error on at least two sessions is therefore not met. Against $W=10^3$, they are worse beyond noise
-in local error on 2012-01-15 and 2012-04-29 and in ATE on 2012-04-29, and within noise on 2012-08-04; the prediction
-that the two would be within noise on at least two sessions is not met. By the acceptance rule, untuned ICP-Hessian
-weights are better than neither identity nor the fixed weight on the NCLT tuning sessions. As registered, no
-validation runs and no tuned variant (scaled Hessian, other clamp) followed.
-
-\begin{table}[h]
-\caption{Experiment H on the NCLT tuning sessions: ranges over three runs for identity (I), fixed $W=10^3$ (W) and
-untuned ICP-Hessian odometry weights (H). I and W are the runs of Table~\ref{tab:nclt}. Italic: H worse than I beyond
-noise; $^\dagger$: H worse than W beyond noise. H is better than I or W beyond noise nowhere.}\label{tab:hessian}
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lcccccc}
-\toprule
- & \multicolumn{3}{c}{KITTI trans.\ error (\%)} & \multicolumn{3}{c}{ATE (m)} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
-Session & I & W & H & I & W & H \\
-\midrule
-2012-01-15 & 1.395--1.397 & 1.373--1.413 & \textit{1.590--1.660}$^\dagger$ & 2.32--3.08 & 2.71--3.08 & 2.97--3.38 \\
-2012-04-29 & 1.415--1.474 & 1.398--1.408 & 1.425--1.431$^\dagger$ & 2.01--6.37 & 1.74--2.00 & 2.11--2.19$^\dagger$ \\
-2012-08-04 & 1.638--1.887 & 1.666--1.762 & 1.709--1.940 & 2.92--5.96 & 2.60--5.42 & 3.15--5.41 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-H5 is partly supported: the ATE and consistency predictions hold, the local-accuracy and fixed-weight predictions do
-not, and the Hessian weights do not improve on either alternative. This holds for the graph used here, with our
-propagation for local-map factors; it does not contradict the gains reported by \citet{gupta2026retroslam} on a
-different graph and different datasets.
-
-\section{H6: run-time cost}\label{sec:timing}
-\paragraph{Protocol.} Identity, $W=10^3$ and Hessian weights were timed on KITTI 00, 05 and 08 and on the three NCLT
-tuning sessions, at P2 and P4, three runs each (108 runs), with the protocol of Section~\ref{sec:setup}. Accuracy is
-not judged from these runs. Table~\ref{tab:timing} gives the identity baseline and the relative cost of the other two
-weightings; Figure~\ref{fig:timing} shows the distribution of per-scan latency.
+\paragraph{Latency distribution (registered).} Table~\ref{tab:timing} gives the per-scan latency with identity
+weights and Figure~\ref{fig:timing} its distribution. With identity weights on two cores, the worst-run p99 is
+101\,ms on KITTI 00, 100\,ms on 05 and 148\,ms on 08, so the prediction that it stays under 100\,ms on every KITTI
+sequence is not met. The maximum exceeds 100\,ms on every KITTI sequence (498--1050\,ms), as predicted. Contrary to
+the prediction, NCLT is the slower dataset despite its 32-beam sensor: its per-scan median is 92--156\,ms on two
+cores and 53--84\,ms on four, against 36--48\,ms and 24--31\,ms on KITTI, so 45--77\% of NCLT scans on two cores and
+13--38\% on four exceed the period. Peak memory is 1.2--1.3\,GB on KITTI and 1.7--2.1\,GB on NCLT.
 
 \begin{table}[h]
 \caption{Run-time cost at a fixed 2.6\,GHz. Left: identity weights (I), ranges over three runs of the per-scan
 median, worst-run 99th percentile (p99) and maximum, share of scans over the 100\,ms LiDAR period, and peak memory.
 Right: change of the mean per-scan median for $W=10^3$ and Hessian (H) weights relative to I, and the median time of
-the Hessian computation per scan. K: KITTI; N: NCLT session 2012-MM-DD. No change reaches the 5\% threshold of the comparison rule.}\label{tab:timing}
+the Hessian computation per scan (Section~\ref{sec:cost}). K: KITTI; N: NCLT session 2012-MM-DD. No change reaches
+the 5\% threshold of the comparison rule.}\label{tab:timing}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{llrrrrrrrr}
@@ -501,96 +292,309 @@ the 100\,ms LiDAR period. The $W=10^3$ and Hessian curves lie within a few perce
 \label{fig:timing}
 \end{figure}
 
-\paragraph{Fixed weight.} $W=10^3$ leaves the per-scan median and 99th percentile within noise of identity on all six
+\paragraph{Variability and clustering of misses (post hoc).} Table~\ref{tab:rt} summarizes the post-hoc metrics.
+Latency is highly variable: the CV is 0.61--0.79 on KITTI and 0.68--0.91 on NCLT, and the p99 is 2.3--3.2 times the
+median on KITTI and 3.4--4.4 times on NCLT. On KITTI with four cores, every miss on 00 and 05, and 93\% on 08, falls
+on a scan that ends a local map: the deadline is lost to the burst, and each miss is isolated. With two cores on
+KITTI 08, by contrast, 89\% of the misses are ordinary scans, in runs of up to 7--10 consecutive scans. On NCLT more
+than 99\% of the misses are ordinary scans and they come in long runs: up to 1081--1403 consecutive scans (more than
+two minutes of sensor time) on two cores, and up to 97--466 on four. Figure~\ref{fig:posthoc}a shows why: NCLT's
+per-scan cost stays above the period for long stretches of the run rather than spiking.
+
+\begin{table}[h]
+\caption{Post-hoc real-time metrics, identity weights, ranges over three runs: coefficient of variation (CV) of
+per-scan latency, p99/median, utilization (mean latency over the 100\,ms period), share of deadline misses that fall
+on local-map burst scans, longest run of consecutive misses, and the share of scans a latest-only policy would drop in
+a 10\,Hz replay of the measured latencies. Fixed and Hessian weights give values within a few percent of these.}
+\label{tab:rt}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrrr}
+\toprule
+Seq. & Cores & CV & p99/med. & Util. & Misses at burst & Longest miss run & Dropped \\
+\midrule
+K 00 & 2 & 0.61--0.64 & 2.6--2.8 & 0.40--0.41 & 66--78\% & 1--2 & 0.8--0.9\% \\
+ & 4 & 0.74--0.76 & 2.3--2.4 & 0.27--0.29 & 100\% & 1 & 0.7--0.8\% \\
+K 05 & 2 & 0.61--0.62 & 2.6 & 0.42--0.43 & 64--72\% & 2 & 0.8--0.9\% \\
+ & 4 & 0.72 & 2.3 & 0.28 & 100\% & 1 & 0.6\% \\
+K 08 & 2 & 0.69--0.71 & 3.1--3.2 & 0.55 & 11\% & 7--10 & 1.6--1.7\% \\
+ & 4 & 0.79 & 2.7--2.8 & 0.36 & 93\% & 1 & 1.0--1.1\% \\
+\midrule
+N 01-15 & 2 & 0.86--0.87 & 4.3--4.4 & 1.62--1.72 & $<$1\% & 1081--1403 & 31.5--33.8\% \\
+ & 4 & 0.87--0.91 & 3.9--4.0 & 0.87--0.93 & $<$1\% & 436--466 & 11.0--12.8\% \\
+N 04-29 & 2 & 0.68--0.71 & 3.6--3.7 & 1.82--1.83 & $<$1\% & 1101--1120 & 36.1--36.5\% \\
+ & 4 & 0.70--0.71 & 3.4--3.6 & 0.98--0.99 & $<$1\% & 184--306 & 11.8--12.0\% \\
+N 08-04 & 2 & 0.81--0.84 & 3.9--4.0 & 1.04--1.10 & $<$1\% & 462--509 & 15.7--17.8\% \\
+ & 4 & 0.84--0.86 & 3.7--3.8 & 0.60--0.61 & 1\% & 97--130 & 3.2--3.4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Where the time goes (post hoc).} Registration dominates (Figure~\ref{fig:posthoc}b): on two cores it takes
+82--86\% of all processing time on KITTI and 96--97\% on NCLT, while local-map bursts take 3.5--4.1\% and
+0.7--1.2\%. Bursts are rare but long: loop-closure detection alone takes a median of 139--169\,ms per local map on
+KITTI and 339--581\,ms on NCLT (two cores), whereas the pose-graph optimization takes under 1\,ms per closure. In all
+108 runs the slowest scan is a burst scan, so detection, not optimization, sets the maximum latency. Removing
+the burst from the scan's critical path, for example by running detection in a separate thread, would remove most
+KITTI misses at four cores; this was not tested.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{timing_posthoc.pdf}
+\caption{Post hoc. (a) Rolling median (50 scans) of per-scan latency over the run, identity weights, first run, on
+KITTI 08 and NCLT 2012-04-29 with two (solid) and four (dashed) cores; dotted: the 100\,ms period. (b) Share of total
+processing time in KISS-ICP registration, the rest of the scan processing, and local-map bursts (closure detection,
+node creation, optimization), two cores, first run.}
+\label{fig:posthoc}
+\end{figure}
+
+\paragraph{Utilization and pacing (post hoc).} On two cores, the mean NCLT latency exceeds the period
+(utilization 1.04--1.83): a pipeline fed at 10\,Hz cannot keep up on average, however the scans are scheduled. We
+replayed the measured latencies with scans arriving every 100\,ms and one worker. With a FIFO queue, the backlog on
+NCLT at two cores grows without bound, and on NCLT 2012-04-29 at four cores (utilization 0.98--0.99) 690--760 scans
+are still queued at the end of the run. With a latest-only policy, where a new scan replaces any scan waiting, the
+pipeline would skip 0.6--1.7\% of scans on KITTI but 16--37\% on NCLT with two cores and 3--13\% with four. These
+replays reuse the measured execution times; in a real paced run, skipping scans would lengthen the motion between
+registered scans and change both their cost and the accuracy, which was not measured.
+
+\paragraph{Two versus four cores (post hoc).} Doubling the cores lowers the median latency 1.44--1.53 times on KITTI
+and 1.76--1.84 times on NCLT, and the p99 1.62--1.74 and 1.88--1.99 times. Registration, the multi-threaded stage, scales
+best (1.56--1.65 and 1.82--1.88 times). The maximum latency, set by burst scans, drops only 1.25--1.43 times on KITTI,
+which is why nearly all remaining KITTI misses at four cores are burst scans.
+
+\paragraph{Why NCLT is slower.} The extra cost of NCLT is in registration, not in the back-end. \pending{cause of
+NCLT's higher registration cost (points per scan after voxelization, ICP iterations, local-map size or motion of the
+platform), from the investigation registered in the decision log; to be added before submission, or this paragraph
+states that the cause is open.}
+
+\section{Run-time cost of the weightings}\label{sec:cost}
+
+\paragraph{Fixed weight (registered).} $W=10^3$ weights the rotational block of every information matrix,
+$\Lambda=\mathrm{diag}(1,1,1,W,W,W)$. It leaves the per-scan median and p99 within noise of identity on all six
 sequences and both platforms, changes the median optimization time per closure by $-12.8\%$ to $+0.9\%$ (predicted:
 within 20\%), and changes peak memory by $-0.7\%$ to $+1.8\%$ (predicted: within 5\%). All three predictions are met:
-the fixed weight is free at run time.
+the fixed weight is free at run time, as expected for a constant matrix used only in the rare optimization step.
 
-\paragraph{Hessian weights.} The Hessian computation itself takes 1.5--2.0\,ms per scan on two cores and
-0.8--1.1\,ms on four on KITTI, and 2.3--3.2\,ms and 1.2--1.6\,ms on NCLT. On two cores it raises the per-scan median
-by 3.4--4.9\% on KITTI and 0.3--2.7\% on NCLT. The prediction was an increase beyond noise; since no increase exceeds
-the 5\% threshold of the comparison rule, it is not met. The Hessian weights cost less than predicted, not more.
+\paragraph{Hessian weights (registered).} The ICP-Hessian block runs once per scan, after registration converges. It
+takes 1.5--2.0\,ms per scan on two cores and 0.8--1.1\,ms on four on KITTI, and 2.3--3.2\,ms and 1.2--1.6\,ms on NCLT.
+On two cores it raises the per-scan median by 3.4--4.9\% on KITTI and 0.3--2.7\% on NCLT. The prediction was an
+increase beyond noise; since no increase exceeds the 5\% threshold of the comparison rule, it is not met. The Hessian
+weights cost less than predicted, not more. The post-hoc metrics of Table~\ref{tab:rt} change by a few percent at
+most between weightings: no weighting moves a sequence across the deadline.
 
-\paragraph{Deadlines.} With identity weights on two cores, the worst-run 99th percentile is 101\,ms on KITTI 00,
-100\,ms on 05 and 148\,ms on 08, so the prediction that it stays under 100\,ms on every KITTI sequence is not met. The
-maximum exceeds 100\,ms on every KITTI sequence (498--1050\,ms), as predicted. The slowest scan of a run is one that
-closes a local map: on those scans, loop-closure detection takes a median of 139--169\,ms on KITTI and 339--581\,ms on
-NCLT, while the pose-graph optimization takes under 1\,ms. Deadline misses also occur on ordinary scans: in the first two-core run, the slowest
-scan that did not close a local map took 117\,ms on KITTI 00 and 214\,ms on 08. Contrary to the prediction, NCLT is the slower dataset despite its 32-beam sensor: its per-scan
-median is 92--156\,ms on two cores and 53--84\,ms on four, against 36--48\,ms and 24--31\,ms on KITTI, so 45--77\% of
-NCLT scans on two cores and 13--38\% on four exceed the LiDAR period. Data loading is outside the timers, so this cost is
-inside KISS-ICP and KISS-SLAM; its cause was not investigated.
+\section{What the weightings change in accuracy}\label{sec:accuracy}
 
-H6 is partly supported: the fixed weight is free at run time, but the Hessian cost is below the threshold the
-prediction required, and two of the three deadline predictions fail. On this CPU at 2.6\,GHz, neither weighting
-decides whether the pipeline meets a 10\,Hz deadline; the sensor data and the closure-detection step do.
+\paragraph{Loop closure costs local accuracy on KITTI (H3).} A sweep of KISS-ICP preprocessing parameters found no
+configuration better than the defaults by the pre-set 2\% margin, so defaults are used throughout.
+Table~\ref{tab:base} compares KISS-ICP odometry with default KISS-SLAM. Loop closure cuts ATE by 56--74\% on 00, 02
+and 05, but raises local error on every sequence with several closures (by 51\% on 05), and on 08 it worsens ATE as
+well. Four checks, each with a prediction fixed in advance, located the cause. The 14 closures accepted on 00, 02 and
+05 are all more accurate than the odometry chain they replace (errors 0.12--4.88\,m against 0.91--18.1\,m). With
+closures disabled, KISS-SLAM matches standalone odometry (0.349\% against 0.342\% on 05), so 86--96\% of the gap
+appears only when closures are applied. Raising the optimizer's iteration limit from 10 to 50 or 100 changes nothing.
+And the corrections are not distributed where the drift is: on 05 the correlation between correction size and
+segment drift is 0.13 and the RMS correction per 100\,m segment (0.49\,m) is about seven times the evenly distributed
+drift. With identity weights, a 100\,m segment drifts about 0.5\,m but only about 0.0017\,rad in heading, so the
+optimizer can satisfy a closure by bending headings almost for free; a physically consistent weighting would make
+rotation roughly $10^5$ times more expensive.
+
+\begin{table}[h]
+\caption{KISS-ICP odometry versus default KISS-SLAM on KITTI. Loop closure reduces ATE by 56--74\% on 00, 02 and 05,
+but increases local error on every sequence with several closures. On 08 it also worsens ATE.}
+\label{tab:base}
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{2}{c}{ATE (m)} & \multicolumn{2}{c}{KITTI trans.\ error (\%)} & & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Seq. & Odometry & SLAM & Odometry & SLAM & Change & Closures \\
+\midrule
+00 & 3.501 & 0.907 & 0.528 & 0.573 & +8.5\% & 7 \\
+01 & 3.149 & 3.117 & 0.786 & 0.798 & +1.5\% & 0 \\
+02 & 6.463 & 1.854 & 0.537 & 0.580 & +8.0\% & 2 \\
+03 & 0.515 & 0.528 & 0.677 & 0.674 & $-$0.4\% & 0 \\
+04 & 0.241 & 0.243 & 0.385 & 0.384 & $-$0.3\% & 0 \\
+05 & 1.491 & 0.661 & 0.342 & 0.517 & +51\% & 5 \\
+06 & 0.418 & 0.328 & 0.281 & 0.325 & +16\% & 4 \\
+07 & 0.315 & 0.315 & 0.375 & 0.386 & +2.9\% & 1 \\
+08 & 2.266 & 2.524 & 0.820 & 0.954 & +16\% & 5 \\
+09 & 1.308 & 1.259 & 0.534 & 0.542 & +1.5\% & 0 \\
+10 & 0.709 & 0.718 & 0.512 & 0.525 & +2.5\% & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{A fixed rotation weight on KITTI (H3).} The selection rule, fixed in advance, picked the
+$W\in\{10^3,10^4,10^5\}$ with the largest mean improvement in KITTI error on 00--05, subject to no sequence losing more
+than 20\% ATE or 5\% KITTI error; $W=10^3$ was selected (mean changes $-5.5\%$, $-4.7\%$, $-4.7\%$). On 05 it gives
+0.333\% (odometry 0.342\%) and ATE 0.364\,m (default 0.661\,m). Table~\ref{tab:test} reports the single runs on the
+validation and test sequences: both validation sequences pass the pre-set rule, and on held-out 08, where default loop
+closure was worse than odometry in both metrics, $W=10^3$ becomes better than odometry in ATE and loses only 2.6\% in
+local accuracy. Repeated default runs on 08--10 were identical, so this difference is not run-to-run noise. H3 is
+supported, with two qualifications: the held-out evidence rests on one test sequence with closures, and the local loss
+on validation sequence 06 is not recovered.
+
+\begin{table}[h]
+\caption{KITTI validation and test results, each run once after $W$ was fixed on the tuning sequences.}
+\label{tab:test}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+ & & \multicolumn{3}{c}{KITTI trans.\ error (\%)} & \multicolumn{3}{c}{ATE (m)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Role & Seq. & Odom. & Default & $W=10^3$ & Odom. & Default & $W=10^3$ \\
+\midrule
+Validation & 06 & 0.281 & 0.325 & 0.332 & 0.418 & 0.328 & 0.331 \\
+Validation & 07 & 0.375 & 0.386 & 0.391 & 0.314 & 0.315 & 0.314 \\
+Test & 08 & 0.820 & 0.954 & \textbf{0.841} & 2.266 & 2.524 & \textbf{2.126} \\
+Test & 09 & 0.534 & 0.542 & 0.542 & 1.309 & 1.259 & 1.256 \\
+Test & 10 & 0.512 & 0.525 & 0.525 & 0.710 & 0.718 & 0.718 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Transfer to NCLT (H4).} $W=10^3$ was taken from KITTI and not re-tuned. KISS-SLAM is far from repeatable on
+NCLT (with the same closures, ATE ranged from 2.0 to 6.4\,m on 2012-04-29), so every configuration was run three times,
+and a six-run recheck on 2012-05-26 after the operating-system upgrade led to one validation claim being retracted.
+Default loop closure raised local error clearly on only one tuning session, so the H3 effect itself is weaker on NCLT.
+On the test sessions (Table~\ref{tab:nclt}), $W=10^3$ lowered the mean local error from 1.674\% to 1.606\%, but mean ATE
+on 2012-06-15 rose by 14.9\% (2.03 to 2.34\,m), above the 10\% limit: H4 is not met, and a rotation weight chosen on
+KITTI does not transfer to NCLT as a reliable improvement. The KISS-SLAM maintainers have suggested that the Segway's
+non-uniform rotation may violate the odometry's constant-velocity initial guess; this was not tested. Rebuilding the
+pose graph in GTSAM showed that g2o measures rotation error by about half the angle, so $W=10^3$ is 250 on the angle;
+with this conversion GTSAM reproduces all 18 KISS-SLAM tuning graphs to within 1\,cm.
+
+\begin{table}[h]
+\caption{KISS-SLAM on NCLT, default (identity) versus $W=10^3$: ranges over three runs ($^\ast$six runs). Bold: better
+beyond noise; italic: worse beyond noise.}\label{tab:nclt}
+\small
+\begin{tabular}{llcccc}
+\toprule
+ & & \multicolumn{2}{c}{KITTI trans.\ error (\%)} & \multicolumn{2}{c}{ATE (m)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Role & Session & Default & $W=10^3$ & Default & $W=10^3$ \\
+\midrule
+Tuning & 2012-01-15 & 1.395--1.397 & 1.373--1.413 & 2.32--3.08 & 2.71--3.08 \\
+Tuning & 2012-04-29 & 1.415--1.474 & \textbf{1.398--1.408} & 2.01--6.37 & \textbf{1.74--2.00} \\
+Tuning & 2012-08-04 & 1.638--1.887 & 1.666--1.762 & 2.92--5.96 & 2.60--5.42 \\
+Validation & 2012-05-26$^\ast$ & 1.333--1.422 & 1.293--1.383 & 2.39--3.76 & 1.44--2.59 \\
+Validation & 2012-10-28 & 1.369--1.394 & 1.344--1.371 & 1.71--3.12 & 1.70--2.04 \\
+\midrule
+Test & 2012-02-12 & 1.609--1.715 & \textbf{1.563--1.601} & 2.87--3.61 & 3.04--3.80 \\
+Test & 2012-06-15 & 1.239--1.266 & 1.196--1.253 & 2.03--2.05 & \textit{2.06--2.57} \\
+Test & 2013-04-05 & 2.089--2.130 & 1.775--2.431 & 9.19--9.78 & 4.92--14.37 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{ICP-Hessian weights (H5).} The ICP-Hessian at the converged registration, normalized by the number of
+correspondences and with eigenvalues clamped at $10^{-3}$, is used as odometry information after conversion to the
+body frame and to g2o's convention; loop closures keep identity information, local-map factors use a first-order
+propagation of the per-scan covariances (our choice), and nothing was tuned. Before any SLAM run, the weights were
+measured: their median rotation-to-translation ratio is 582--714 (inside the predicted 50--1000; $W=10^3$ corresponds to
+250 in this convention), the clamp binds on 11--43\% of frames instead of the predicted fewer than 1\%, and the median
+NEES against ground-truth motion is 0.29--0.46, where a consistent six-dimensional covariance would give a mean of 6:
+strongly under-confident, as predicted. In SLAM (Table~\ref{tab:hessian}), the Hessian weights leave ATE within noise
+of identity on all three sessions but worsen local error on 2012-01-15 only (prediction: on at least two), and they are
+worse than $W=10^3$ in local error on two sessions and in ATE on one (prediction: within noise on at least two). By the
+acceptance rule, they are better than neither identity nor the fixed weight; as registered, no validation runs or
+tuned variants followed. This holds for our graph and propagation and does not contradict \citet{gupta2026retroslam},
+who use a different graph and different datasets.
+
+\begin{table}[h]
+\caption{ICP-Hessian weights on the NCLT tuning sessions: ranges over three runs for identity (I), fixed $W=10^3$ (W)
+and untuned ICP-Hessian odometry weights (H). Italic: H worse than I beyond noise; $^\dagger$: H worse than W beyond
+noise. H is better than I or W beyond noise nowhere.}\label{tab:hessian}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{KITTI trans.\ error (\%)} & \multicolumn{3}{c}{ATE (m)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Session & I & W & H & I & W & H \\
+\midrule
+2012-01-15 & 1.395--1.397 & 1.373--1.413 & \textit{1.590--1.660}$^\dagger$ & 2.32--3.08 & 2.71--3.08 & 2.97--3.38 \\
+2012-04-29 & 1.415--1.474 & 1.398--1.408 & 1.425--1.431$^\dagger$ & 2.01--6.37 & 1.74--2.00 & 2.11--2.19$^\dagger$ \\
+2012-08-04 & 1.638--1.887 & 1.666--1.762 & 1.709--1.940 & 2.92--5.96 & 2.60--5.42 & 3.15--5.41 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \FloatBarrier
-\section{Discussion}\label{sec:discussion}
+\section{Discussion: the accuracy--computation trade-off}\label{sec:discussion}
 
 \begin{table}[!ht]
 \caption{Verdicts on the hypotheses of Section~\ref{sec:intro}, by the rules fixed before each experiment.}
 \label{tab:verdicts}
 \small
-\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.36\linewidth}@{}}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
 \toprule
  & Hypothesis & Verdict \\
 \midrule
-H1 & Default loop closure raises local error while lowering global error & KITTI: supported; NCLT: not met \\
-H2 & Loss caused by weighting, not by wrong closures, front-end or optimizer limit & KITTI: supported by elimination \\
-H3 & Fixed $W$ chosen on KITTI tuning fixes the loss without hurting held-out data & Supported (05, 08); 06 not recovered \\
+H1 & Two cores: KITTI p99 within 100\,ms, maximum above it; NCLT faster than KITTI & Partly: maximum above (met); p99 within 100\,ms and NCLT faster not met \\
+H2 & Fixed $W$ free at run time; Hessian measurably costlier, by less than 20\% & Partly: $W$ free (met); Hessian cost below the 5\% threshold (not met) \\
+H3 & Identity weights make loop closure cost local accuracy; fixed $W$ fixes it on held-out KITTI & Supported (05, 08); 06 not recovered \\
 H4 & Same $W$ improves NCLT test local error, no session ATE more than 10\% worse & \textbf{Not met} \\
-H5 & Untuned ICP-Hessian weights: ATE as identity, worse local error, as fixed $W$, under-confident & Partly: ATE and under-confidence met; better than neither I nor $W$ \\
-H6 & Fixed $W$ free at run time; Hessian costlier; KITTI p99 within 100\,ms; NCLT faster & Partly: $W$ free; Hessian $<$5\%; p99 and NCLT not met \\
+H5 & Untuned Hessian weights: ATE as identity, worse local error, as fixed $W$, under-confident & Partly: ATE and under-confidence met; better than neither I nor $W$ \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-On KITTI, identity weighting explains most of the local accuracy lost to loop closure, and a single fixed rotation
-weight corrects it, including on a held-out sequence. On NCLT the effect itself is weaker and the same weight does
-not pass its pre-registered test. The literature offers a reason to expect this: the information available in each
-direction depends on scene geometry and motion \citep{zhang2016degeneracy}, and the gains of geometry-dependent
-weights in \citet{gupta2026retroslam} are large on some datasets and absent on others. This reading is an
-interpretation, not something the experiments tested.
+\paragraph{The weighting axis: accuracy without a cost.} The three weightings differ in accuracy but not in
+computation. The fixed weight is free at run time and, on KITTI, removes most of the local accuracy lost to loop
+closure, including on a held-out sequence; on NCLT it does not pass its transfer test. The Hessian weights add
+1--3\,ms per scan, under 5\% of the median, and buy no accuracy on our data. So there is no trade-off to make along
+this axis: the weight can be chosen on accuracy alone, and the geometry-dependent alternative, whose cost the KISS-SLAM
+maintainers had worried about, turns out to be affordable but not useful here. The literature offers a reason why a
+single fixed ratio may not transfer between datasets: the information available in each direction depends on scene
+geometry and motion \citep{zhang2016degeneracy}, and the gains of geometry-dependent weights in
+\citet{gupta2026retroslam} are large on some datasets and absent on others. This reading is an interpretation, not
+something the experiments tested.
 
-The per-scan Hessian weights, the obvious geometry-dependent alternative, did not help on NCLT either: untuned, they
-were better than neither identity nor the fixed weight, and their absolute scale was far from consistent. Run time is
-not what separates the three weightings. The fixed weight costs nothing measurable, and the Hessian adds 1--3\,ms per
-scan, under 5\% of the median. What decides whether the pipeline keeps up with a 10\,Hz sensor on two cores at
-2.6\,GHz is the data and the loop-closure detection step: on KITTI, 0.7--6\% of scans miss the period, with
-closure detection producing spikes of up to a second; on NCLT, 45--77\% of scans miss it on two cores, mostly outside
-those spikes. For a resource-constrained deployment, the cost of a weighting choice is therefore negligible next to the cost
-of the front-end and the closure detector, and an accuracy gain from weighting, where it exists, comes at no run-time
-price. Why NCLT's 32-beam scans are slower to process than KITTI's 64-beam scans was not investigated; differences in
-point density after voxelization or in the motion of the platform are possible explanations that were not tested.
+\paragraph{The resource axis: cores and deadlines.} Computation that does change the timing behaviour is the CPU
+budget. Going from two to four cores lowers latency 1.4--1.8 times and turns KITTI 08 from runs of up to ten misses into
+isolated misses, nearly all at local-map boundaries, but leaves 13--38\% of NCLT scans over the period. Because burst
+latency scales poorly with cores, extra cores do not remove the burst misses; moving closure detection off the critical path would, at the
+price of delayed closures. On data like NCLT, where the mean load exceeds the period on two cores, some scans must be
+skipped; the replay suggests 16--37\%. Skipping scans, or lowering the registration cost per scan, trades accuracy for
+timeliness, and that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces. We did
+not measure it.
 
-\FloatBarrier
+\paragraph{Predictability.} The pipeline's timing is input-dependent. Per-scan cost varies by a factor of three to four
+between the median and the 99th percentile, and on NCLT it stays above the period for minutes at a time. Average
+execution time, which is what most SLAM papers report, would hide both effects: KISS-SLAM's mean utilization on KITTI
+is 0.3--0.6, yet up to 6\% of scans miss the period. For a real-time integration, the relevant quantities are the
+tail, the burst latency at local-map boundaries, and the length of miss runs, and these depend on the dataset as much
+as on the platform.
+
 \section{Limitations}\label{sec:limits}
-The KITTI results come from one sensor and one SLAM system; on NCLT the fix did not pass its test criterion, so
-the KITTI improvement should not be read as general. The KITTI effect is large on two sequences (05 and 08) and
-small or absent elsewhere. $W$ was chosen from three candidates, and the information matrix is a scaled identity,
-not a calibrated covariance. KISS-SLAM is not fully repeatable, and three runs proved too few on one NCLT session.
-The research question and hypotheses were phrased after the experiments, although each prediction and rule they
-summarize was registered beforehand. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
-local-map factors; their eigenvalue clamp bound far more often than predicted, and a tuned or scaled variant might
-behave differently. Timing was measured on one laptop CPU restricted to two or four cores at a fixed 2.6\,GHz, with
-desktop applications open, not on embedded hardware; measured maxima are not worst-case execution time bounds, and the
-cause of the high per-scan cost on NCLT was not investigated. A robust
-back-end was not tested as an alternative explanation.
+Timing was measured on one laptop CPU restricted to two or four cores at a fixed 2.6\,GHz, with desktop applications
+open, not on embedded hardware; measured maxima are observations, not worst-case execution time bounds. Scans were
+processed as fast as possible rather than paced at 10\,Hz, and the pacing results are replays of measured execution
+times under an idealized arrival model. The analyses of variability, miss clustering, stage shares, utilization and
+pacing were added after the timing verdicts and are descriptive; the registered timing predictions were written when
+the study was framed around accuracy. The cause of NCLT's higher registration cost is not established in this
+version. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
+sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its
+test criterion. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
+local-map factors, and their clamp bound far more often than predicted. KISS-SLAM is not fully repeatable, and three
+runs proved too few on one NCLT session. A robust back-end was not tested as an alternative explanation.
 
 \section{Conclusion}\label{sec:conclusion}
-Identity information matrices let a pose-graph optimizer absorb loop-closure corrections as cheap heading changes,
-which costs local accuracy even when every closure is accurate. Weighting rotation consistently with the physical
-scale of odometry error removes most of that cost on the affected KITTI sequences, including a held-out one. On
-NCLT, a single fixed weight chosen on KITTI lowers local error slightly but does not reliably keep global accuracy,
-and untuned per-scan ICP-Hessian weights do no better than identity or the fixed weight. At run time, the fixed weight
-is free and the Hessian weights add less than 5\% per-scan latency; on two cores at 2.6\,GHz, deadline misses come from
-the data and from loop-closure detection, not from the weighting.
+On a CPU restricted to two or four cores, KISS-SLAM meets the 10\,Hz period for most KITTI scans but not for NCLT,
+where 13--77\% of scans miss it, in long runs, and on two cores the mean load exceeds the period. Almost all of the
+time goes into scan registration, and the longest scans are those that trigger loop-closure detection, not
+pose-graph optimization; extra cores help registration but not detection. Pose-graph information weighting, by
+contrast, is not a timing concern: a fixed rotation weight costs nothing and, on KITTI, restores the local accuracy
+that loop closure takes away, while per-scan Hessian weights cost under 5\% and improve nothing. For a robot with a
+fixed time budget, the decisions that matter are how much CPU to give registration, whether closure detection may
+delay a scan, and what to do with scans that cannot be processed in time.
 
 \backmatter
 
-\bmhead{Data and code availability} KITTI and NCLT are public. Code, configurations, patches and the decision log
-with every prediction and result are available in an anonymized repository: \url{https://anonymous.4open.science/r/lidar-loop-closure-weighting/}.
+\bmhead{Data and code availability} KITTI and NCLT are public. Code, configurations, patches, all timing traces and
+the decision log with every prediction and result are available in an anonymized repository:
+\url{https://anonymous.4open.science/r/lidar-loop-closure-weighting/}.
 
 %% Declarations (author contributions, competing interests, funding) are entered in the submission system and on
 %% the separate title page, to keep this file anonymous.

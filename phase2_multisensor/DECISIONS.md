@@ -1074,3 +1074,33 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Reading: without LiDAR only wheels+FOG(+IMU+GPS) is usable; on 2012-08-04 I+W+F+G beats LiDAR alone (27 vs 31 m)
   because L has the known bad stretch there. Convergence, not only accuracy, is the main failure of the current
   noise model on the IMU/GPS subsets. Phase 2.4 table is complete; 2.5 (per-constraint covariance) is next.
+
+## 2026-12-23: post-hoc real-time analysis of the T traces for the restructured paper (NOT registered, nothing judged)
+- Context: Prof. Noura's feedback (relayed by Yassine 2026-12-23) asks to refocus the paper on real-time performance,
+  timing predictability and resource-constrained SLAM. The T predictions (T-a to T-g, 2026-11-27) stay the only
+  registered timing claims and their verdicts are unchanged. Everything below was computed AFTER those verdicts, from the
+  existing 108 T traces only (no new runs), and is labelled post hoc in the paper.
+- Scripts: scripts/timing_posthoc.py -> results/timing/T_posthoc.csv, T_posthoc_summary.csv;
+  scripts/plot_timing_posthoc.py -> paper/figures/timing_posthoc.{pdf,png}.
+- Condition I, min-max over 3 runs (W and H within a few percent of I on every metric):
+  - Variability: coefficient of variation of per-scan latency 0.61-0.79 (KITTI) and 0.68-0.91 (NCLT); p99/median
+    2.3-3.2 (KITTI) and 3.4-4.4 (NCLT).
+  - Where the time goes (share of total processing time, P2): KISS-ICP registration 82-86% on KITTI and 96-97% on NCLT;
+    local-map bursts (closure detection, node generation, optimization) 3.5-4.1% on KITTI and 0.7-1.2% on NCLT.
+    So NCLT's extra cost is in the front-end registration. WHY is not answered here (thread "Run Hessian and timing
+    experiments" investigates it).
+  - Deadline misses: at P4 on KITTI 00/05 every miss is a local-map boundary scan (100%), on 08 93%; at P2 on KITTI 08,
+    89% of misses are ordinary scans (5.3% of ordinary scans miss), in runs of up to 7-10 consecutive scans. On NCLT
+    >99% of misses are ordinary scans, in runs of up to 1080-1400 consecutive scans at P2 (2012-01-15/04-29) and
+    97-466 at P4.
+  - Utilization (mean latency / 100 ms): KITTI 0.40-0.55 (P2), 0.27-0.36 (P4); NCLT 1.04-1.83 (P2), 0.60-0.99 (P4).
+    Above 1 the pipeline cannot keep up on average.
+  - Replays under an idealized arrival model (scan every 100 ms, one worker; measured execution times reused, which
+    ignores that skipping scans would change ICP cost and accuracy): FIFO queue -> on NCLT at P2 the backlog grows
+    without bound (thousands of scans queued at the end); latest-only (newest scan replaces a waiting one) drops
+    0.6-1.7% of scans on KITTI and 16-37% (P2) / 3-13% (P4) on NCLT. On NCLT 2012-04-29 at P4
+    (utilization 0.98-0.99) the FIFO backlog also still holds 690-760 scans at the end of the run.
+  - 2 -> 4 cores (ratio of 3-run means): median latency 1.44-1.53x lower on KITTI and 1.76-1.84x on NCLT; p99
+    1.62-1.74x and 1.88-1.99x; registration median 1.56-1.65x and 1.82-1.88x.
+  - In all 108 T runs, the slowest scan is a local-map burst scan (checked over every run, all conditions).
+  - Max latency (set by burst scans) drops only 1.25-1.43x from P2 to P4 on KITTI (1.66-1.92x on NCLT).
