@@ -1104,3 +1104,17 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
     1.62-1.74x and 1.88-1.99x; registration median 1.56-1.65x and 1.82-1.88x.
   - In all 108 T runs, the slowest scan is a local-map burst scan (checked over every run, all conditions).
   - Max latency (set by burst scans) drops only 1.25-1.43x from P2 to P4 on KITTI (1.66-1.92x on NCLT).
+
+## 2026-12-23: post-hoc temporal dependence of misses (NOT registered, nothing judged)
+- Prompted by an outside pre-submission review (old manuscript version) asking for temporal structure of misses.
+  Script scripts/timing_weaklyhard.py; outputs results/timing/T_weaklyhard.csv and T_weaklyhard_summary.csv.
+  No new runs; re-reads the 108 T traces. Miss = per-scan processing time > 100 ms.
+- P(miss | previous miss) vs P(miss | previous met): NCLT 0.83-0.93 vs 0.14-0.28 (P2), 0.56-0.81 vs 0.06-0.15 (P4);
+  KITTI 08 P2 0.28-0.37 vs 0.04-0.05; KITTI P4 0 (misses isolated). Misses are strongly dependent on NCLT.
+- Observed weakly-hard view: max misses in any 10 / 100 consecutive scans: KITTI P4 1 (one config 2) / 2-4;
+  NCLT every config has a 100-scan window with 99-100 misses. Observations, not guarantees.
+- Side finding: KITTI 08 P2 miss share I 5.9% vs H 7.2% (ranges disjoint): a 4.4% median increase near the threshold
+  gives ~22% more misses. Elsewhere miss shares differ by a few percent between weightings.
+- Paper text also corrected (no new data): timing model paragraph (implicit deadline = period, processing time not
+  sensor-to-output latency, FIFO backlog recurrence), T0 wording (overhead -2.3% vs <2% slowdown rule), NEES compared
+  with chi2(6) median 5.35, closure audit scope (00/02/05 only), W in g2o convention (=250 angle-axis).

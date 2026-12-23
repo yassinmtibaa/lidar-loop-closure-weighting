@@ -38,7 +38,7 @@ pose-graph information weighting costs and buys. Timing predictions were registe
 0.7--6\% of scans exceed the 100\,ms period; on four cores nearly all misses are scans that trigger loop-closure
 detection. On NCLT, 13--77\% do, in runs of hundreds of scans, and on two cores the mean load exceeds the period.
 Registration takes 75--97\% of the time; four cores lower median latency 1.4--1.8 times. A fixed rotation weight is
-free and restores local accuracy on KITTI; Hessian-based weights add under 5\% latency without improving accuracy.}
+free and restores local accuracy on KITTI; Hessian-based weights add under 5\% median latency without improving accuracy.}
 
 \keywords{LiDAR SLAM, execution time, deadline misses, resource-constrained robotics, pose-graph optimization,
 information matrix}
@@ -131,7 +131,12 @@ the CPU load, memory and pose rate of several open-source LiDAR SLAM systems wit
 on NVIDIA Jetson boards. These evaluations report means or rates rather than tail latency, deadline-miss rates or
 the clustering of misses, and none varies the information matrices. Closer to real-time systems practice,
 \citet{takano2026ndt} shows that the execution time of an industrial NDT scan matcher depends strongly on the input
-geometry, and reports observed maxima without claiming a hard time bound; we follow the same convention. In the
+geometry, and reports observed maxima without claiming a hard time bound; we follow the same convention. Real-time systems research analyses such applications with explicit models: \citet{gomez2026smartmobility}
+model and analyse a ROS~2 smart-mobility application on heterogeneous MPSoC hardware, weakly-hard constraints bound the
+number of misses in any window of consecutive jobs \citep{bernat2001weakly}, and \citet{friebe2024markov} bound the
+deadline-miss probability of tasks whose execution times depend on the previous job, modelled as a Markov chain. We do
+not provide such an analysis; we supply measured traces of a SLAM pipeline that show why its execution times call for
+these models. In the
 sources we checked, none measures how a back-end weighting choice affects per-scan latency, loop-closure latency or
 deadline misses.
 
@@ -175,6 +180,18 @@ optimization runs once after the sequence and is not part of the online deadline
 time from the start of its registration to the end of its processing, burst included. All stages run in one
 process; registration is multi-threaded, with its thread count set to the number of cores.
 
+\paragraph{Timing model.} We treat the pipeline as one periodic task with period $T=100$\,ms, the scan period of a
+10\,Hz LiDAR, released once per scan. Its $k$-th job is the processing of scan $k$, with execution time $C_k$ (the
+latency above), and its output is the odometry pose of that scan. KISS-SLAM runs loop-closure detection and
+optimization in the same thread, inside the job of the scan that ends a local map, so they delay that pose; in
+principle they could run asynchronously, and we do not assume that they must finish within $T$. We call
+$C_k > T$ a \emph{deadline miss}, with an implicit deadline equal to the period: it is a scan-period threshold, the
+point beyond which a sequential pipeline falls behind the sensor, not a deadline derived from a vehicle's control
+loop. What we measure is processing time; sensor acquisition, decoding, queueing, communication and the downstream
+use of the pose are outside it, so $C_k$ is not a sensor-to-output latency. The consequences of $C_k > T$ for a
+sequential pipeline fed at 10\,Hz are explored only by replay: with one worker and a FIFO queue, the backlog evolves
+as $B_{k+1}=\max(0,\,B_k+C_k-T)$, which is a model-based illustration, not an observed online response time.
+
 \paragraph{Platform.} All runs used one laptop with an Intel Core i7-13650HX (6 performance cores with two hardware
 threads each, 8 efficiency cores) and 32\,GB of RAM, on the CPU only; the timing runs used Ubuntu~26.04. Timing runs restrict the
 process to two (P2) or four (P4) performance cores, one hardware thread per core, with the registration thread count
@@ -187,8 +204,9 @@ open; the one-minute load average, recorded for every run, had a median of 2.2).
 \paragraph{Measurement.} Events are timed with a monotonic nanosecond clock and written to disk at the end of each
 run; each scan is loaded before its timer starts, so disk speed is outside every timed event. Peak memory is the
 process's peak resident set size. Before any timing run, the instrumentation overhead was measured on KITTI~05 (P4,
-identity weights, three runs with and without timing): the timed runs were 2.3\% faster on average, within
-run-to-run variation and inside the pre-registered 2\% bound (this check ran before the clock was fixed). All three
+identity weights, three runs with and without timing). The pre-registered rule accepted the instrumentation if it
+slowed the runs by less than 2\% on average; the timed runs were in fact 2.3\% faster, an overhead of $-2.3\%$,
+within run-to-run variation (this check ran before the clock was fixed). All three
 weightings are timed in the same source build, with the Hessian computation switched off for identity and fixed
 weights. Scans are processed as fast as the pipeline allows, not paced at 10\,Hz; deadline misses are therefore
 counted per scan against the 100\,ms period, and the effect of pacing is examined by replay
@@ -305,6 +323,17 @@ than 99\% of the misses are ordinary scans and they come in long runs: up to 108
 two minutes of sensor time) on two cores, and up to 97--466 on four. Figure~\ref{fig:posthoc}a shows why: NCLT's
 per-scan cost stays above the period for long stretches of the run rather than spiking.
 
+\paragraph{Temporal dependence of misses (post hoc).} Misses are not independent events. On NCLT, a scan that follows
+a miss misses again with probability 0.83--0.93 on two cores and 0.56--0.81 on four, against 0.06--0.28 after a
+scan that met the period; on KITTI 08 with two cores the two probabilities are 0.28--0.37 and 0.04--0.05. A model
+that draws each scan's execution time independently from the measured distribution would therefore underestimate
+the length of miss runs, which is the dependence that Markov models of task execution are meant to capture
+\citep{friebe2024markov}. In the weakly-hard view, which bounds the number of misses in any window of consecutive
+jobs \citep{bernat2001weakly}, the observed worst case on KITTI with four cores is one miss (in one configuration two) in any
+10 consecutive scans and two to four in any 100. On NCLT, at least one window of 100 consecutive scans has 99 or 100 misses in every
+configuration. These are observed values on our traces, not guarantees (scripts and per-run values in the
+repository).
+
 \begin{table}[h]
 \caption{Post-hoc real-time metrics, identity weights, ranges over three runs: coefficient of variation (CV) of
 per-scan latency, p99/median, utilization (mean latency over the 100\,ms period), share of deadline misses that fall
@@ -374,7 +403,9 @@ states that the cause is open.}
 \section{Run-time cost of the weightings}\label{sec:cost}
 
 \paragraph{Fixed weight (registered).} $W=10^3$ weights the rotational block of every information matrix,
-$\Lambda=\mathrm{diag}(1,1,1,W,W,W)$. It leaves the per-scan median and p99 within noise of identity on all six
+$\Lambda=\mathrm{diag}(1,1,1,W,W,W)$. Throughout, $W$ is given in g2o's convention, whose rotation error is the
+vector part of a unit quaternion, about half the rotation angle; in an angle-axis convention such as GTSAM's the same
+weight is $W/4=250$. It leaves the per-scan median and p99 within noise of identity on all six
 sequences and both platforms, changes the median optimization time per closure by $-12.8\%$ to $+0.9\%$ (predicted:
 within 20\%), and changes peak memory by $-0.7\%$ to $+1.8\%$ (predicted: within 5\%). All three predictions are met:
 the fixed weight is free at run time, as expected for a constant matrix used only in the rare optimization step.
@@ -383,8 +414,10 @@ the fixed weight is free at run time, as expected for a constant matrix used onl
 takes 1.5--2.0\,ms per scan on two cores and 0.8--1.1\,ms on four on KITTI, and 2.3--3.2\,ms and 1.2--1.6\,ms on NCLT.
 On two cores it raises the per-scan median by 3.4--4.9\% on KITTI and 0.3--2.7\% on NCLT. The prediction was an
 increase beyond noise; since no increase exceeds the 5\% threshold of the comparison rule, it is not met. The Hessian
-weights cost less than predicted, not more. The post-hoc metrics of Table~\ref{tab:rt} change by a few percent at
-most between weightings: no weighting moves a sequence across the deadline.
+weights cost less than predicted, not more. Near the threshold, however, a small cost is amplified: on KITTI 08 with two cores, whose 95th percentile sits at
+the period (104\,ms), the Hessian weights raise the share of missed scans from 5.9\% to 7.2\% (ranges over three
+runs disjoint, post hoc), a relative increase of about 22\% from a 4.4\% increase in median latency. Elsewhere the
+miss shares and the other post-hoc metrics of Table~\ref{tab:rt} change by a few percent at most between weightings.
 
 \section{What the weightings change in accuracy}\label{sec:accuracy}
 
@@ -393,9 +426,13 @@ configuration better than the defaults by the pre-set 2\% margin, so defaults ar
 Table~\ref{tab:base} compares KISS-ICP odometry with default KISS-SLAM. Loop closure cuts ATE by 56--74\% on 00, 02
 and 05, but raises local error on every sequence with several closures (by 51\% on 05), and on 08 it worsens ATE as
 well. Four checks, each with a prediction fixed in advance, located the cause. The 14 closures accepted on 00, 02 and
-05 are all more accurate than the odometry chain they replace (errors 0.12--4.88\,m against 0.91--18.1\,m). With
+05 are all more accurate than the odometry chain they replace (errors 0.12--4.88\,m against 0.91--18.1\,m); the
+closures on the validation and held-out sequences were not audited, to keep those sequences clean. With
 closures disabled, KISS-SLAM matches standalone odometry (0.349\% against 0.342\% on 05), so 86--96\% of the gap
-appears only when closures are applied. Raising the optimizer's iteration limit from 10 to 50 or 100 changes nothing.
+appears only when closures are applied. On the five sequences without accepted closures, KISS-SLAM still differs
+from standalone KISS-ICP by $-0.4\%$ to $+2.5\%$ in local error (Table~\ref{tab:base}), and on 09 the fixed weight
+changes ATE by 0.2\% (Table~\ref{tab:test}); we did not trace this residual difference of the SLAM pipeline, which
+is small next to the closure effects. Raising the optimizer's iteration limit from 10 to 50 or 100 changes nothing.
 And the corrections are not distributed where the drift is: on 05 the correlation between correction size and
 segment drift is 0.13 and the RMS correction per 100\,m segment (0.49\,m) is about seven times the evenly distributed
 drift. With identity weights, a 100\,m segment drifts about 0.5\,m but only about 0.0017\,rad in heading, so the
@@ -497,12 +534,14 @@ body frame and to g2o's convention; loop closures keep identity information, loc
 propagation of the per-scan covariances (our choice), and nothing was tuned. Before any SLAM run, the weights were
 measured: their median rotation-to-translation ratio is 582--714 (inside the predicted 50--1000; $W=10^3$ corresponds to
 250 in this convention), the clamp binds on 11--43\% of frames instead of the predicted fewer than 1\%, and the median
-NEES against ground-truth motion is 0.29--0.46, where a consistent six-dimensional covariance would give a mean of 6:
+NEES against ground-truth motion is 0.29--0.46 (means 0.54--0.74), where a consistent six-dimensional covariance
+would give a $\chi^2_6$ distribution, with median 5.35 and mean 6:
 strongly under-confident, as predicted. In SLAM (Table~\ref{tab:hessian}), the Hessian weights leave ATE within noise
 of identity on all three sessions but worsen local error on 2012-01-15 only (prediction: on at least two), and they are
 worse than $W=10^3$ in local error on two sessions and in ATE on one (prediction: within noise on at least two). By the
 acceptance rule, they are better than neither identity nor the fixed weight; as registered, no validation runs or
-tuned variants followed. This holds for our graph and propagation and does not contradict \citet{gupta2026retroslam},
+tuned variants followed. This is a result for one untuned configuration, not for geometry-dependent weights in
+general. It holds for our graph and propagation and does not contradict \citet{gupta2026retroslam},
 who use a different graph and different datasets.
 
 \begin{table}[h]
@@ -573,7 +612,9 @@ as on the platform.
 
 \section{Limitations}\label{sec:limits}
 Timing was measured on one laptop CPU restricted to two or four cores at a fixed 2.6\,GHz, with desktop applications
-open, not on embedded hardware; measured maxima are observations, not worst-case execution time bounds. Scans were
+open, not on embedded hardware, and the numbers should not be read as predictions for embedded boards, whose cores,
+caches and memory differ; restricting cores also does not isolate interference between them. Measured maxima are
+observations, not worst-case execution time bounds. Scans were
 processed as fast as possible rather than paced at 10\,Hz, and the pacing results are replays of measured execution
 times under an idealized arrival model. The analyses of variability, miss clustering, stage shares, utilization and
 pacing were added after the timing verdicts and are descriptive; the registered timing predictions were written when
@@ -582,7 +623,9 @@ version. On the accuracy side, the KITTI results come from one sensor and one SL
 sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its
 test criterion. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
 local-map factors, and their clamp bound far more often than predicted. KISS-SLAM is not fully repeatable, and three
-runs proved too few on one NCLT session. A robust back-end was not tested as an alternative explanation.
+runs proved too few on one NCLT session. Each configuration was run three times and judged by non-overlapping ranges,
+which yields neither confidence intervals nor effect-size estimates; the experimental units are sequences and
+sessions, not scans, so the timing results rest on three KITTI sequences and three NCLT sessions. A robust back-end was not tested as an alternative explanation.
 
 \section{Conclusion}\label{sec:conclusion}
 On a CPU restricted to two or four cores, KISS-SLAM meets the 10\,Hz period for most KITTI scans but not for NCLT,
@@ -590,7 +633,7 @@ where 13--77\% of scans miss it, in long runs, and on two cores the mean load ex
 time goes into scan registration, and the longest scans are those that trigger loop-closure detection, not
 pose-graph optimization; extra cores help registration but not detection. Pose-graph information weighting, by
 contrast, is not a timing concern: a fixed rotation weight costs nothing and, on KITTI, restores the local accuracy
-that loop closure takes away, while per-scan Hessian weights cost under 5\% and improve nothing. For a robot with a
+that loop closure takes away, while the untuned per-scan Hessian weights we tested cost under 5\% and improved nothing on our data. For a robot with a
 fixed time budget, the decisions that matter are how much CPU to give registration, whether closure detection may
 delay a scan, and what to do with scans that cannot be processed in time.
 
