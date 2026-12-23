@@ -31,12 +31,12 @@ Deadline Misses and the Cost of Pose-Graph Weighting in a LiDAR SLAM Pipeline on
 \author{\fnm{Anonymous} \sur{Author(s)}}
 \affil{\orgname{Withheld for double-anonymous review}}
 
-\abstract{LiDAR SLAM on a mobile robot must process each scan within the sensor period, often on a few CPU
+\abstract{LiDAR SLAM on a mobile robot must process each scan within the scan period, often on a few CPU
 cores, yet open-source systems are mostly evaluated for accuracy alone. We measure the per-scan execution time of
 KISS-SLAM on two and four cores at a fixed clock, on KITTI and NCLT, and ask what causes deadline misses and what
 pose-graph information weighting costs and buys. Timing predictions were registered before the runs. On KITTI,
 0.7--6\% of scans exceed the 100\,ms period; on four cores nearly all misses are scans that trigger loop-closure
-detection. On NCLT, 13--77\% do, in runs of hundreds of scans, and on two cores the mean load exceeds the period.
+detection. On NCLT, whose scans arrive every 200\,ms, 1--33\% exceed that period, mostly in long runs of ordinary scans.
 Registration takes 75--97\% of the time; four cores lower median latency 1.4--1.8 times. A fixed rotation weight is
 free and restores local accuracy on KITTI; Hessian-based weights add under 5\% median latency without improving accuracy.}
 
@@ -47,7 +47,7 @@ information matrix}
 
 \section{Introduction}\label{sec:intro}
 
-\paragraph{Context.} A LiDAR sensor delivers a new scan every 100\,ms at the usual 10\,Hz. A SLAM pipeline on the
+\paragraph{Context.} A LiDAR sensor spinning at the usual 10\,Hz delivers a new scan every 100\,ms. A SLAM pipeline on the
 robot has to register that scan into an odometry estimate before the next one arrives, and from time to time it
 also detects loop closures and optimizes a pose graph \citep{kummerle2011g2o,dellaert2024gtsam}. On small robots
 this runs on a handful of CPU cores, next to perception and control. Whether the pipeline keeps up is a real-time
@@ -180,8 +180,15 @@ optimization runs once after the sequence and is not part of the online deadline
 time from the start of its registration to the end of its processing, burst included. All stages run in one
 process; registration is multi-threaded, with its thread count set to the number of cores.
 
-\paragraph{Timing model.} We treat the pipeline as one periodic task with period $T=100$\,ms, the scan period of a
-10\,Hz LiDAR, released once per scan. Its $k$-th job is the processing of scan $k$, with execution time $C_k$ (the
+\paragraph{Timing model.} We treat the pipeline as one periodic task, released once per scan of the stream it
+processes, with period $T$ equal to the arrival period of that stream: $T=100$\,ms on KITTI (10\,Hz) and
+$T=200$\,ms on NCLT. The NCLT sensor spins at 10\,Hz, but the standard \emph{velodyne\_sync} scans, which the
+KISS-ICP loader reads, are one motion-compensated revolution per camera image, recorded at 5\,Hz
+\citep{carlevaris2016nclt}; their timestamps are 200\,ms apart (1st--99th percentile 199.8--200.3\,ms), and the
+other half of the revolutions never reaches the pipeline. Our registered predictions assumed 100\,ms on both
+datasets; that was wrong for NCLT and was found after the verdicts, so every NCLT deadline number in this paper is
+computed against 200\,ms, as a post-hoc correction recorded in the decision log. The registered verdicts compare
+latencies, not deadlines, and are unaffected. Its $k$-th job is the processing of scan $k$, with execution time $C_k$ (the
 latency above), and its output is the odometry pose of that scan. KISS-SLAM runs loop-closure detection and
 optimization in the same thread, inside the job of the scan that ends a local map, so they delay that pose; in
 principle they could run asynchronously, and we do not assume that they must finish within $T$. We call
@@ -189,7 +196,7 @@ $C_k > T$ a \emph{deadline miss}, with an implicit deadline equal to the period:
 point beyond which a sequential pipeline falls behind the sensor, not a deadline derived from a vehicle's control
 loop. What we measure is processing time; sensor acquisition, decoding, queueing, communication and the downstream
 use of the pose are outside it, so $C_k$ is not a sensor-to-output latency. The consequences of $C_k > T$ for a
-sequential pipeline fed at 10\,Hz are explored only by replay: with one worker and a FIFO queue, the backlog evolves
+sequential pipeline fed at the stream rate are explored only by replay: with one worker and a FIFO queue, the backlog evolves
 as $B_{k+1}=\max(0,\,B_k+C_k-T)$, which is a model-based illustration, not an observed online response time.
 
 \paragraph{Platform.} All runs used one laptop with an Intel Core i7-13650HX (6 performance cores with two hardware
@@ -208,8 +215,8 @@ identity weights, three runs with and without timing). The pre-registered rule a
 slowed the runs by less than 2\% on average; the timed runs were in fact 2.3\% faster, an overhead of $-2.3\%$,
 within run-to-run variation (this check ran before the clock was fixed). All three
 weightings are timed in the same source build, with the Hessian computation switched off for identity and fixed
-weights. Scans are processed as fast as the pipeline allows, not paced at 10\,Hz; deadline misses are therefore
-counted per scan against the 100\,ms period, and the effect of pacing is examined by replay
+weights. Scans are processed as fast as the pipeline allows, not paced at the stream rate; deadline misses are therefore
+counted per scan against the period of each dataset, and the effect of pacing is examined by replay
 (Section~\ref{sec:timing}). Measured maxima are observations on this hardware, not worst-case execution time bounds.
 
 \paragraph{Workloads.} Table~\ref{tab:data} summarizes both datasets. Timing runs use KITTI 00, 05 and 08 (all with
@@ -226,7 +233,7 @@ controls in the accuracy experiments.}\label{tab:data}
 \toprule
  & KITTI odometry \citep{geiger2012kitti} & NCLT \citep{carlevaris2016nclt} \\
 \midrule
-Platform, sensor & Car, Velodyne HDL-64E, 10\,Hz & Segway, Velodyne HDL-32E, 10\,Hz \\
+Platform, sensor & Car, Velodyne HDL-64E, 10\,Hz & Segway, Velodyne HDL-32E, 10\,Hz (stream used: 5\,Hz) \\
 Environment & Urban, residential, highway & University campus, 15 months of sessions \\
 Ground truth & GPS/INS & LiDAR and RTK-GPS graph (partly shares the evaluated LiDAR) \\
 Timing runs & 00, 05, 08 & 2012-01-15, 2012-04-29, 2012-08-04 \\
@@ -249,7 +256,7 @@ sessions used Ubuntu~24.04; a recheck rule fixed before any test run accepted th
 (Section~\ref{sec:accuracy}).
 
 \paragraph{Metrics.} Timing: median, 99th percentile (p99) and maximum per-scan latency; share of scans over the
-100\,ms period; median optimization time per closure; peak memory. Post hoc: coefficient of variation (CV) and
+period; median optimization time per closure; peak memory. Post hoc: coefficient of variation (CV) and
 p99/median ratio; share of misses on burst scans; longest run of consecutive misses; utilization, the mean latency
 divided by the period; and the share of time in each stage. Accuracy: ATE, the RMSE of absolute position error after
 SE(3) alignment (global consistency), and the KITTI translation error averaged over 100--800\,m segments, in percent
@@ -270,12 +277,12 @@ weights and Figure~\ref{fig:timing} its distribution. With identity weights on t
 101\,ms on KITTI 00, 100\,ms on 05 and 148\,ms on 08, so the prediction that it stays under 100\,ms on every KITTI
 sequence is not met. The maximum exceeds 100\,ms on every KITTI sequence (498--1050\,ms), as predicted. Contrary to
 the prediction, NCLT is the slower dataset despite its 32-beam sensor: its per-scan median is 92--156\,ms on two
-cores and 53--84\,ms on four, against 36--48\,ms and 24--31\,ms on KITTI, so 45--77\% of NCLT scans on two cores and
-13--38\% on four exceed the period. Peak memory is 1.2--1.3\,GB on KITTI and 1.7--2.1\,GB on NCLT.
+cores and 53--84\,ms on four, against 36--48\,ms and 24--31\,ms on KITTI, and against NCLT's 200\,ms period 9--33\% of
+scans on two cores and 1.0--6.5\% on four miss it. Peak memory is 1.2--1.3\,GB on KITTI and 1.7--2.1\,GB on NCLT.
 
 \begin{table}[h]
 \caption{Run-time cost at a fixed 2.6\,GHz. Left: identity weights (I), ranges over three runs of the per-scan
-median, worst-run 99th percentile (p99) and maximum, share of scans over the 100\,ms LiDAR period, and peak memory.
+median, worst-run 99th percentile (p99) and maximum, share of scans over the period (100\,ms on KITTI, 200\,ms on NCLT), and peak memory.
 Right: change of the mean per-scan median for $W=10^3$ and Hessian (H) weights relative to I, and the median time of
 the Hessian computation per scan (Section~\ref{sec:cost}). K: KITTI; N: NCLT session 2012-MM-DD. No change reaches
 the 5\% threshold of the comparison rule.}\label{tab:timing}
@@ -285,7 +292,7 @@ the 5\% threshold of the comparison rule.}\label{tab:timing}
 \toprule
  & & \multicolumn{5}{c}{Identity (I)} & \multicolumn{3}{c}{Cost vs I} \\
 \cmidrule(lr){3-7}\cmidrule(lr){8-10}
-Seq. & Cores & Median & p99 & Max & $>$100\,ms & RSS & W & H & Hess. \\
+Seq. & Cores & Median & p99 & Max & $>T$ & RSS & W & H & Hess. \\
  & & (ms) & (ms) & (ms) & & (GB) & & & (ms) \\
 \midrule
 K 00 & 2 & 35.6--36.5 & 101 & 659 & 0.9--1.0\% & 1.2 & $-$0.8\% & +3.4\% & 1.5 \\
@@ -295,11 +302,11 @@ K 05 & 2 & 37.1--38.3 & 100 & 498 & 0.9--1.0\% & 1.2 & $-$0.9\% & +4.9\% & 1.7 \
 K 08 & 2 & 46.5--47.6 & 148 & 1050 & 5.9\% & 1.3 & $-$0.7\% & +4.4\% & 2.0 \\
          & 4 & 30.6 & 84 & 707 & 0.7\% & 1.3 & 0.0\% & +4.1\% & 1.1 \\
 \midrule
-N 01-15 & 2 & 136--144 & 620 & 6488 & 64--66\% & 2.1 & $-$3.4\% & +0.3\% & 3.0 \\
-                & 4 & 74--79 & 320 & 3579 & 33--37\% & 2.1 & +1.2\% & +2.7\% & 1.6 \\
-N 04-29 & 2 & 154--156 & 567 & 5332 & 77\% & 1.7 & $-$2.9\% & +2.7\% & 3.2 \\
-                & 4 & 83--84 & 302 & 3177 & 37--38\% & 1.7 & $-$2.4\% & +1.1\% & 1.6 \\
-N 08-04 & 2 & 92--96 & 384 & 3687 & 45--48\% & 1.7 & $-$0.3\% & +0.7\% & 2.3 \\
+N 01-15 & 2 & 136--144 & 620 & 6488 & 29.8--33.1\% & 2.1 & $-$3.4\% & +0.3\% & 3.0 \\
+                & 4 & 74--79 & 320 & 3579 & 5.0--6.5\% & 2.1 & +1.2\% & +2.7\% & 1.6 \\
+N 04-29 & 2 & 154--156 & 567 & 5332 & 32.6--33.1\% & 1.7 & $-$2.9\% & +2.7\% & 3.2 \\
+                & 4 & 83--84 & 302 & 3177 & 5.7--5.9\% & 1.7 & $-$2.4\% & +1.1\% & 1.6 \\
+N 08-04 & 2 & 92--96 & 384 & 3687 & 9.0--11.2\% & 1.7 & $-$0.3\% & +0.7\% & 2.3 \\
                 & 4 & 53--54 & 200 & 2252 & 13--14\% & 1.7 & $-$1.1\% & +2.7\% & 1.2 \\
 \bottomrule
 \end{tabular}
@@ -309,8 +316,8 @@ N 08-04 & 2 & 92--96 & 384 & 3687 & 45--48\% & 1.7 & $-$0.3\% & +0.7\% & 2.3 \\
 \centering
 \includegraphics[width=\linewidth]{timing_ecdf.pdf}
 \caption{Distribution of per-scan latency with identity weights (first run of each configuration) on two cores
-(left) and four cores (right) at a fixed 2.6\,GHz. Solid: KITTI (64 beams); dashed: NCLT (32 beams). Dotted line:
-the 100\,ms LiDAR period. The $W=10^3$ and Hessian curves lie within a few percent of these and are omitted.}
+(left) and four cores (right) at a fixed 2.6\,GHz. Solid: KITTI (64 beams); dashed: NCLT (32 beams). Vertical lines:
+the 100\,ms KITTI and 200\,ms NCLT periods. The $W=10^3$ and Hessian curves lie within a few percent of these and are omitted.}
 \label{fig:timing}
 \end{figure}
 
@@ -318,27 +325,27 @@ the 100\,ms LiDAR period. The $W=10^3$ and Hessian curves lie within a few perce
 Latency is highly variable: the CV is 0.61--0.79 on KITTI and 0.68--0.91 on NCLT, and the p99 is 2.3--3.2 times the
 median on KITTI and 3.4--4.4 times on NCLT. On KITTI with four cores, every miss on 00 and 05, and 93\% on 08, falls
 on a scan that ends a local map: the deadline is lost to the burst, and each miss is isolated. With two cores on
-KITTI 08, by contrast, 89\% of the misses are ordinary scans, in runs of up to 7--10 consecutive scans. On NCLT more
-than 99\% of the misses are ordinary scans and they come in long runs: up to 1081--1403 consecutive scans (more than
-two minutes of sensor time) on two cores, and up to 97--466 on four. Figure~\ref{fig:posthoc}a shows why: NCLT's
+KITTI 08, by contrast, 89\% of the misses are ordinary scans, in runs of up to 7--10 consecutive scans. On NCLT
+98--99\% of the misses on two cores and 86--98\% on four are ordinary scans, and they come in long runs: up to
+193--443 consecutive scans (up to 1.5 minutes of sensor time) on two cores, and up to 7--45 on four. Figure~\ref{fig:posthoc}a shows why: NCLT's
 per-scan cost stays above the period for long stretches of the run rather than spiking.
 
 \paragraph{Temporal dependence of misses (post hoc).} Misses are not independent events. On NCLT, a scan that follows
-a miss misses again with probability 0.83--0.93 on two cores and 0.56--0.81 on four, against 0.06--0.28 after a
-scan that met the period; on KITTI 08 with two cores the two probabilities are 0.28--0.37 and 0.04--0.05. A model
+a miss misses again with probability 0.53--0.78 on two cores and 0.25--0.48 on four, against 0.05--0.13 and
+0.01--0.04 after a scan that met the period; on KITTI 08 with two cores the two probabilities are 0.28--0.37 and 0.04--0.05. A model
 that draws each scan's execution time independently from the measured distribution would therefore underestimate
 the length of miss runs, which is the dependence that Markov models of task execution are meant to capture
 \citep{friebe2024markov}. In the weakly-hard view, which bounds the number of misses in any window of consecutive
 jobs \citep{bernat2001weakly}, the observed worst case on KITTI with four cores is one miss (in one configuration two) in any
-10 consecutive scans and two to four in any 100. On NCLT, at least one window of 100 consecutive scans has 99 or 100 misses in every
-configuration. These are observed values on our traces, not guarantees (scripts and per-run values in the
+10 consecutive scans and two to four in any 100. On NCLT, the worst window of 100 consecutive scans has 97--100 misses on two cores and 47--93 on
+four. These are observed values on our traces, not guarantees (scripts and per-run values in the
 repository).
 
 \begin{table}[h]
 \caption{Post-hoc real-time metrics, identity weights, ranges over three runs: coefficient of variation (CV) of
-per-scan latency, p99/median, utilization (mean latency over the 100\,ms period), share of deadline misses that fall
+per-scan latency, p99/median, utilization (mean latency over the period: 100\,ms on KITTI, 200\,ms on NCLT), share of deadline misses that fall
 on local-map burst scans, longest run of consecutive misses, and the share of scans a latest-only policy would drop in
-a 10\,Hz replay of the measured latencies. Fixed and Hessian weights give values within a few percent of these.}
+a replay of the measured latencies at the stream rate. Fixed and Hessian weights give values within a few percent of these.}
 \label{tab:rt}
 \footnotesize
 \setlength{\tabcolsep}{3.5pt}
@@ -353,12 +360,12 @@ K 05 & 2 & 0.61--0.62 & 2.6 & 0.42--0.43 & 64--72\% & 2 & 0.8--0.9\% \\
 K 08 & 2 & 0.69--0.71 & 3.1--3.2 & 0.55 & 11\% & 7--10 & 1.6--1.7\% \\
  & 4 & 0.79 & 2.7--2.8 & 0.36 & 93\% & 1 & 1.0--1.1\% \\
 \midrule
-N 01-15 & 2 & 0.86--0.87 & 4.3--4.4 & 1.62--1.72 & $<$1\% & 1081--1403 & 31.5--33.8\% \\
- & 4 & 0.87--0.91 & 3.9--4.0 & 0.87--0.93 & $<$1\% & 436--466 & 11.0--12.8\% \\
-N 04-29 & 2 & 0.68--0.71 & 3.6--3.7 & 1.82--1.83 & $<$1\% & 1101--1120 & 36.1--36.5\% \\
- & 4 & 0.70--0.71 & 3.4--3.6 & 0.98--0.99 & $<$1\% & 184--306 & 11.8--12.0\% \\
-N 08-04 & 2 & 0.81--0.84 & 3.9--4.0 & 1.04--1.10 & $<$1\% & 462--509 & 15.7--17.8\% \\
- & 4 & 0.84--0.86 & 3.7--3.8 & 0.60--0.61 & 1\% & 97--130 & 3.2--3.4\% \\
+N 01-15 & 2 & 0.86--0.87 & 4.3--4.4 & 0.81--0.86 & $<$1\% & 413--443 & 9.5--11.0\% \\
+ & 4 & 0.87--0.91 & 3.9--4.0 & 0.43--0.46 & 2.0--2.7\% & 31--45 & 1.2--1.5\% \\
+N 04-29 & 2 & 0.68--0.71 & 3.6--3.7 & 0.91 & $<$1\% & 193--229 & 9.8--10.1\% \\
+ & 4 & 0.70--0.71 & 3.4--3.6 & 0.49 & 2.4\% & 12--14 & 1.0--1.1\% \\
+N 08-04 & 2 & 0.81--0.84 & 3.9--4.0 & 0.52--0.55 & 1.2--1.5\% & 44--138 & 2.0--2.5\% \\
+ & 4 & 0.84--0.86 & 3.7--3.8 & 0.30 & 13--14\% & 7 & 0.35--0.37\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -375,18 +382,19 @@ KITTI misses at four cores; this was not tested.
 \centering
 \includegraphics[width=\linewidth]{timing_posthoc.pdf}
 \caption{Post hoc. (a) Rolling median (50 scans) of per-scan latency over the run, identity weights, first run, on
-KITTI 08 and NCLT 2012-04-29 with two (solid) and four (dashed) cores; dotted: the 100\,ms period. (b) Share of total
+KITTI 08 and NCLT 2012-04-29 with two (solid) and four (dashed) cores; dotted: the 100\,ms (KITTI) and 200\,ms (NCLT) periods. (b) Share of total
 processing time in KISS-ICP registration, the rest of the scan processing, and local-map bursts (closure detection,
 node creation, optimization), two cores, first run.}
 \label{fig:posthoc}
 \end{figure}
 
-\paragraph{Utilization and pacing (post hoc).} On two cores, the mean NCLT latency exceeds the period
-(utilization 1.04--1.83): a pipeline fed at 10\,Hz cannot keep up on average, however the scans are scheduled. We
-replayed the measured latencies with scans arriving every 100\,ms and one worker. With a FIFO queue, the backlog on
-NCLT at two cores grows without bound, and on NCLT 2012-04-29 at four cores (utilization 0.98--0.99) 690--760 scans
-are still queued at the end of the run. With a latest-only policy, where a new scan replaces any scan waiting, the
-pipeline would skip 0.6--1.7\% of scans on KITTI but 16--37\% on NCLT with two cores and 3--13\% with four. These
+\paragraph{Utilization and pacing (post hoc).} Utilization stays below 1 everywhere: 0.27--0.55 on KITTI and, against
+NCLT's 200\,ms period, 0.52--0.91 on two cores and 0.30--0.49 on four, so the pipeline keeps up on average. It falls
+behind locally. We replayed the measured latencies with scans arriving at the stream period and one worker. With a
+FIFO queue, the backlog at the end of the run is under one scan everywhere except NCLT 2012-04-29 on two cores
+(utilization 0.91), where 430--445 scans are still queued; on NCLT with two cores the long busy stretches push the
+worst response time to minutes. With a latest-only policy, where a new scan replaces any scan waiting, the pipeline
+would skip 0.6--1.7\% of scans on KITTI, 2.0--11\% on NCLT with two cores and 0.35--1.5\% with four. These
 replays reuse the measured execution times; in a real paced run, skipping scans would lengthen the motion between
 registered scans and change both their cost and the accuracy, which was not measured.
 
@@ -596,15 +604,15 @@ something the experiments tested.
 
 \paragraph{The resource axis: cores and deadlines.} Computation that does change the timing behaviour is the CPU
 budget. Going from two to four cores lowers latency 1.4--1.8 times and turns KITTI 08 from runs of up to ten misses into
-isolated misses, nearly all at local-map boundaries, but leaves 13--38\% of NCLT scans over the period. Because burst
+isolated misses, nearly all at local-map boundaries, but leaves 1.0--6.5\% of NCLT scans over its 200\,ms period. Because burst
 latency scales poorly with cores, extra cores do not remove the burst misses; moving closure detection off the critical path would, at the
-price of delayed closures. On data like NCLT, where the mean load exceeds the period on two cores, some scans must be
-skipped; the replay suggests 16--37\%. Skipping scans, or lowering the registration cost per scan, trades accuracy for
+price of delayed closures. On data like NCLT with two cores, where the load reaches 0.91 of the period and misses come in
+runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. Skipping scans, or lowering the registration cost per scan, trades accuracy for
 timeliness, and that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces. We did
 not measure it.
 
 \paragraph{Predictability.} The pipeline's timing is input-dependent. Per-scan cost varies by a factor of three to four
-between the median and the 99th percentile, and on NCLT it stays above the period for minutes at a time. Average
+between the median and the 99th percentile, and on NCLT it stays above the period for up to 1.5 minutes at a time. Average
 execution time, which is what most SLAM papers report, would hide both effects: KISS-SLAM's mean utilization on KITTI
 is 0.3--0.6, yet up to 6\% of scans miss the period. For a real-time integration, the relevant quantities are the
 tail, the burst latency at local-map boundaries, and the length of miss runs, and these depend on the dataset as much
@@ -615,10 +623,13 @@ Timing was measured on one laptop CPU restricted to two or four cores at a fixed
 open, not on embedded hardware, and the numbers should not be read as predictions for embedded boards, whose cores,
 caches and memory differ; restricting cores also does not isolate interference between them. Measured maxima are
 observations, not worst-case execution time bounds. Scans were
-processed as fast as possible rather than paced at 10\,Hz, and the pacing results are replays of measured execution
+processed as fast as possible rather than paced at the stream rate, and the pacing results are replays of measured execution
 times under an idealized arrival model. The analyses of variability, miss clustering, stage shares, utilization and
 pacing were added after the timing verdicts and are descriptive; the registered timing predictions were written when
-the study was framed around accuracy. The cause of NCLT's higher registration cost is not established in this
+the study was framed around accuracy, and they assumed a 100\,ms period on NCLT, whose processed
+stream has a 200\,ms period; the NCLT deadline numbers were recomputed after the verdicts. We processed the 5\,Hz
+NCLT stream; a pipeline reading every 10\,Hz revolution would face a 100\,ms period with half the motion between
+scans, which we did not measure. The cause of NCLT's higher registration cost is not established in this
 version. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
 sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its
 test criterion. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
@@ -628,8 +639,9 @@ which yields neither confidence intervals nor effect-size estimates; the experim
 sessions, not scans, so the timing results rest on three KITTI sequences and three NCLT sessions. A robust back-end was not tested as an alternative explanation.
 
 \section{Conclusion}\label{sec:conclusion}
-On a CPU restricted to two or four cores, KISS-SLAM meets the 10\,Hz period for most KITTI scans but not for NCLT,
-where 13--77\% of scans miss it, in long runs, and on two cores the mean load exceeds the period. Almost all of the
+On a CPU restricted to two or four cores, KISS-SLAM meets the 100\,ms period for most KITTI scans, while on NCLT,
+whose processed stream has a 200\,ms period, 9--33\% of scans miss it on two cores and 1.0--6.5\% on four, in long
+runs of ordinary scans. Almost all of the
 time goes into scan registration, and the longest scans are those that trigger loop-closure detection, not
 pose-graph optimization; extra cores help registration but not detection. Pose-graph information weighting, by
 contrast, is not a timing concern: a fixed rotation weight costs nothing and, on KITTI, restores the local accuracy

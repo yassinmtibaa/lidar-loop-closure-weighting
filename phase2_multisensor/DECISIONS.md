@@ -1187,3 +1187,10 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   fails on any session -> "the counts do not fully explain it"; the paper says the cause is partly open. Any timing run
   (e.g. cache or memory effects) would need its own entry first.
 - Cost: laptop, 3 jobs, unpinned, est. 1-1.5 h. Analysis: scripts/counters_analyse.py.
+
+## 2026-12-23: paper text corrected for the 200 ms NCLT period
+- main.tex: timing model states the per-dataset period (KITTI 100 ms, NCLT 200 ms, velodyne_sync 5 Hz), that the
+  registered 100 ms NCLT assumption was wrong and found after the verdicts, and that the NCLT deadline numbers are a
+  post-hoc correction. Abstract, Sec. 4, Tables 2/3, clustering, temporal-dependence, utilization/pacing, discussion,
+  limitations and conclusion now use the numbers from the CORRECTION entry above (T_posthoc / T_weaklyhard CSVs).
+  Figures from ec4ddda (200 ms line). Limitation added: the 10 Hz stream (100 ms, half the motion) was not measured.
