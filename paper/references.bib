@@ -12,31 +12,28 @@
   author  = {Vizzo, Ignacio and Guadagnino, Tiziano and Mersch, Benedikt and Wiesmann, Louis and Behley, Jens and Stachniss, Cyrill},
   title   = {{KISS-ICP}: In defense of point-to-point {ICP} -- simple, accurate, and robust registration if done the right way},
   journal = {IEEE Robotics and Automation Letters},
-  year    = {2023},
-  note    = {arXiv:2209.15397}
+  year    = {2023}
 }
 
 @inproceedings{guadagnino2025kissslam,
   author    = {Guadagnino, Tiziano and Mersch, Benedikt and Gupta, Saurabh and Vizzo, Ignacio and Grisetti, Giorgio and Stachniss, Cyrill},
   title     = {{KISS-SLAM}: A simple, robust, and accurate {3D LiDAR SLAM} system with enhanced generalization capabilities},
   booktitle = {Proceedings of the IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
-  year      = {2025},
-  note      = {arXiv:2503.12660}
+  year      = {2025}
 }
 
 @article{gupta2026mapclosures,
   author  = {Gupta, Saurabh and Guadagnino, Tiziano and Mersch, Benedikt and Vizzo, Ignacio and Stachniss, Cyrill},
   title   = {Efficiently closing loops in {LiDAR}-based {SLAM} using point cloud density maps},
   journal = {International Journal of Robotics Research},
-  year    = {2026},
-  note    = {arXiv:2501.07399}
+  year    = {2026}
 }
 
 @misc{gupta2026retroslam,
-  author = {Gupta, Saurabh and Trekel, Niklas and Wiesmann, Louis and Stachniss, Cyrill},
+  author = {Gupta, Saurabh and Trekel, Niklas and Bonerath, Louis and Stachniss, Cyrill},
   title  = {Improving map consistency in graph-based {LiDAR SLAM} through information-aware odometry and retroactive loop closure},
   year   = {2026},
-  note   = {arXiv:2607.13516}
+  note   = {arXiv:2607.13516, preprint}
 }
 
 @inproceedings{kummerle2011g2o,
@@ -58,8 +55,7 @@
   author  = {Rosen, David M. and Carlone, Luca and Bandeira, Afonso S. and Leonard, John J.},
   title   = {{SE-Sync}: A certifiably correct algorithm for synchronization over the special {Euclidean} group},
   journal = {International Journal of Robotics Research},
-  year    = {2019},
-  note    = {arXiv:1612.07386}
+  year    = {2019}
 }
 
 @inproceedings{huang2010linear,
@@ -122,15 +118,14 @@
   author    = {Landry, David and Pomerleau, Fran{\c{c}}ois and Gigu{\`e}re, Philippe},
   title     = {{CELLO-3D}: Estimating the covariance of {ICP} in the real world},
   booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
-  year      = {2019},
-  note      = {arXiv:1810.01470}
+  year      = {2019}
 }
 
 @misc{ronning2026scoring,
-  author = {R{\o}nning, O. and Saqib, U. and W{\k{a}}sowski, A.},
+  author = {R{\o}nning, Ola and Saqib, Usama and W{\k{a}}sowski, Andrzej},
   title  = {You should be properly scoring your odometry},
   year   = {2026},
-  note   = {arXiv:2609.25900}
+  note   = {arXiv:2609.25900, preprint}
 }
 
 @inproceedings{sunderhauf2012switchable,
@@ -151,8 +146,7 @@
   author  = {Yang, Heng and Antonante, Pasquale and Tzoumas, Vasileios and Carlone, Luca},
   title   = {Graduated non-convexity for robust spatial perception: From non-minimal solvers to global outlier rejection},
   journal = {IEEE Robotics and Automation Letters},
-  year    = {2020},
-  note    = {arXiv:1909.08605}
+  year    = {2020}
 }
 
 @misc{grupp2017evo,
@@ -162,18 +156,19 @@
   note   = {\url{https://github.com/MichaelGrupp/evo}}
 }
 
-@misc{qiu2024macvo,
-  author = {Qiu, Y. and Chen, Y. and Zhang, Z. and Wang, W. and Scherer, S.},
-  title  = {{MAC-VO}: Metrics-aware covariance for learning-based stereo visual odometry},
-  year   = {2024},
-  note   = {arXiv:2409.09479}
+@inproceedings{qiu2024macvo,
+  author    = {Qiu, Yuheng and Chen, Yutian and Zhang, Zihao and Wang, Wenshan and Scherer, Sebastian},
+  title     = {{MAC-VO}: Metrics-aware covariance for learning-based stereo visual odometry},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {3803--3814},
+  year      = {2025}
 }
 
-@misc{zhao2024superloc,
-  author = {Zhao, S. and Zhu, H. and Gao, Y. and Kim, B. and Qiu, Y. and Johnson, A. M. and Scherer, S.},
-  title  = {{SuperLoc}: The key to robust {LiDAR}-inertial localization lies in predicting alignment risks},
-  year   = {2024},
-  note   = {arXiv:2412.02901}
+@inproceedings{zhao2024superloc,
+  author    = {Zhao, Shibo and Zhu, Honghao and Gao, Yuanjun and Kim, Beomsoo and Qiu, Yuheng and Johnson, Aaron M. and Scherer, Sebastian},
+  title     = {{SuperLoc}: The key to robust {LiDAR}-inertial localization lies in predicting alignment risks},
+  booktitle = {Proceedings of the IEEE International Conference on Robotics and Automation (ICRA)},
+  year      = {2025}
 }
 
 @article{carlevaris2016nclt,
@@ -208,11 +203,15 @@
   doi     = {10.3390/rs15133314}
 }
 
-@misc{zhou2025fastlivo2rc,
-  author = {Zhou, Bingyang and Zheng, Chunran and Wang, Ziming and Zhu, Fangcheng and Cai, Yixi and Zhang, Fu},
-  title  = {{FAST-LIVO2} on resource-constrained platforms: {LiDAR}-inertial-visual odometry with efficient memory and computation},
-  year   = {2025},
-  note   = {arXiv:2501.13876}
+@article{zhou2025fastlivo2rc,
+  author  = {Zhou, Bingyang and Zheng, Chunran and Wang, Ziming and Zhu, Fangcheng and Cai, Yixi and Zhang, Fu},
+  title   = {{FAST-LIVO2} on resource-constrained platforms: {LiDAR}-inertial-visual odometry with efficient memory and computation},
+  journal = {IEEE Robotics and Automation Letters},
+  volume  = {10},
+  number  = {8},
+  pages   = {7931--7938},
+  year    = {2025},
+  doi     = {10.1109/LRA.2025.3581125}
 }
 
 @misc{takano2026ndt,
