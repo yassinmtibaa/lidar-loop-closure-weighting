@@ -60,8 +60,9 @@ density-map loop closures \citep{gupta2026mapclosures}, are reported to run fast
 the datasets their authors present, without latency distributions or restricted platforms. At the same time, the
 back-end has a design choice whose run-time cost is unknown: the information matrices that weight each pose-graph
 constraint. KISS-SLAM uses identity matrices. Geometry-dependent weights estimated per scan from the registration
-Hessian have been proposed for this system family \citep{gupta2026retroslam}, but their run-time cost has not been
-reported, and the KISS-SLAM maintainers have said that better estimators were left out because they were too slow.
+Hessian have been proposed for this system family \citep{gupta2026retroslam}, but their run time is reported only
+together with registration, not as a separate cost, and the KISS-SLAM maintainers have said that other existing
+estimators were too expensive for real-time use.
 In earlier accuracy work on the same system, summarized in Section~\ref{sec:accuracy}, we found that identity
 weights make loop closure cost local accuracy on KITTI \citep{geiger2012kitti}, and that a fixed rotation weight
 removes most of that cost. A weighting that changes accuracy is only useful on a robot if it fits the time budget.
@@ -136,23 +137,26 @@ deadline misses.
 
 \paragraph{The KISS family and uncertainty-aware weights.} KISS-ICP \citep{vizzo2023kissicp} is a point-to-point
 ICP odometry with few parameters; MapClosures \citep{gupta2026mapclosures} detects loops from point-cloud density
-maps; and KISS-SLAM \citep{guadagnino2025kissslam} combines the two with a pose graph whose factors all use identity
-information matrices. \citet{gupta2026retroslam} replace KISS-ICP's identity odometry information with an estimate
-from a sampled local Hessian of the registration cost and add retroactive loop closure. Their ablation shows large
-ATE gains over a variant without uncertainty estimation on some sequences and none on others; they do not evaluate on
-KITTI or NCLT, do not test whether the estimated covariances are consistent, and do not report run time. The claim
+maps; and KISS-SLAM \citep{guadagnino2025kissslam} combines the two with a pose graph whose factors, in the
+released code (version 0.0.2), all use identity information matrices. \citet{gupta2026retroslam} replace KISS-ICP's identity odometry information with an estimate
+from a sampled local Hessian of the registration cost and add retroactive loop closure. Their ablation shows ATE gains
+over an isotropic-information variant that are large on some sequences and small on others; they do not evaluate on
+KITTI or NCLT and do not test whether the estimated covariances are consistent, and they report the run time of
+registration and information estimation together, not the cost of the information estimate alone. The claim
 that uncertainty-aware weights beat identity weights in a KISS-ICP pose graph belongs to them.
 
 \paragraph{Information weighting and registration covariance.} Pose-graph SLAM is solved as nonlinear least squares
 in frameworks such as g2o \citep{kummerle2011g2o} and GTSAM \citep{dellaert2024gtsam}. The standard noise model has
-separate rotational and translational precisions \citep{rosen2019sesync}, and \citet{huang2010linear} show that
-pose-graph SLAM becomes linear once orientations are known, so much of the difficulty comes from rotation. Weighting
+separate rotational and translational precisions \citep{rosen2019sesync}, and \citet{huang2010linear} identify robot
+orientation as a main source of the nonlinearity of SLAM. Weighting
 rotation more heavily than translation with hand-picked constants is ordinary practice: LIO-SAM
 \citep{shan2020liosam}, Cartographer \citep{hess2016cartographer} and hdl\_graph\_slam \citep{koide2019hdl} all do so
 in their source configurations, without a published evaluation of the choice. \citet{censi2007icp} derived a
-closed-form ICP covariance from the cost Hessian; later work found such estimates overconfident and corrected or
-learned them \citep{brossard2020icp,landry2019cello,qiu2024macvo,zhao2024superloc}, and \citet{ronning2026scoring}
-find LiDAR-inertial filter covariances two to seven orders of magnitude too tight. \citet{zhang2016degeneracy} show
+closed-form ICP covariance from the cost Hessian; later work showed that assuming white sensor noise makes such
+estimates overoptimistic \citep{brossard2020icp} and estimated ICP covariances from data instead
+\citep{landry2019cello}. Related work learns matching uncertainty for stereo visual odometry \citep{qiu2024macvo}
+or predicts LiDAR alignment risk before optimization \citep{zhao2024superloc}, and \citet{ronning2026scoring} find
+the covariances reported by LiDAR(-inertial) odometry filters two to seven orders of magnitude too tight. \citet{zhang2016degeneracy} show
 that the information available in each direction depends on scene geometry, which suggests that no single fixed
 ratio is right in every environment. Robust back-ends \citep{sunderhauf2012switchable,agarwal2013dcs,yang2020gnc}
 reweight or reject outlier closures; since every closure audited here is accurate, they target a different failure.
@@ -544,11 +548,11 @@ H5 & Untuned Hessian weights: ATE as identity, worse local error, as fixed $W$, 
 computation. The fixed weight is free at run time and, on KITTI, removes most of the local accuracy lost to loop
 closure, including on a held-out sequence; on NCLT it does not pass its transfer test. The Hessian weights add
 1--3\,ms per scan, under 5\% of the median, and buy no accuracy on our data. So there is no trade-off to make along
-this axis: the weight can be chosen on accuracy alone, and the geometry-dependent alternative, whose cost the KISS-SLAM
-maintainers had worried about, turns out to be affordable but not useful here. The literature offers a reason why a
+this axis: the weight can be chosen on accuracy alone, and the geometry-dependent alternative, of a kind the KISS-SLAM
+maintainers had expected to be too expensive, turns out to be affordable but not useful here. The literature offers a reason why a
 single fixed ratio may not transfer between datasets: the information available in each direction depends on scene
 geometry and motion \citep{zhang2016degeneracy}, and the gains of geometry-dependent weights in
-\citet{gupta2026retroslam} are large on some datasets and absent on others. This reading is an interpretation, not
+\citet{gupta2026retroslam} are large on some sequences and small on others. This reading is an interpretation, not
 something the experiments tested.
 
 \paragraph{The resource axis: cores and deadlines.} Computation that does change the timing behaviour is the CPU
