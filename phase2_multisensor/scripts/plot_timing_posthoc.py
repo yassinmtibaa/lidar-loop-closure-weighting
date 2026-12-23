@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Post-hoc paper figure (2026-12-23, not registered): per-scan latency over the run and where the time goes.
 (a) rolling median of per-scan latency (window 50 scans) over scan index, condition I, run 1, for KITTI 08 and
-    NCLT 2012-04-29 at P2 and P4, with the 100 ms period;
+    NCLT 2012-04-29 at P2 and P4, with the 100 ms (KITTI) and 200 ms (NCLT) periods;
 (b) share of total processing time in KISS-ICP registration, the rest of process_scan, and local-map bursts
     (closure detection, node generation, optimization), condition I, P2, run 1, all six sequences.
 Usage: python3 scripts/plot_timing_posthoc.py [outdir]   (default ../paper/figures)"""
@@ -40,8 +40,10 @@ for seq, label, c in [("08", "KITTI 08", "#2ca02c"), ("2012-04-29", "NCLT 2012-0
         rm = rolling_median(tot)
         a.plot(np.arange(len(rm)) / len(rm), rm, color=c, ls=ls, lw=1.0,
                label=f"{label}, {'2' if plat == 'P2' else '4'} cores")
-a.axhline(100, color="k", lw=0.8, ls=":")
-a.text(0.01, 106, "100 ms period", fontsize=7, backgroundcolor="white")
+a.axhline(100, color="#2ca02c", lw=0.8, ls=":")
+a.text(0.01, 82, "100 ms (KITTI period)", fontsize=7, color="#2ca02c", backgroundcolor="white")
+a.axhline(200, color="#ff7f0e", lw=0.8, ls=":")
+a.text(0.01, 212, "200 ms (NCLT period)", fontsize=7, color="#ff7f0e", backgroundcolor="white")
 a.set_yscale("log"); a.set_ylim(10, 1000)
 a.set_xlabel("position in the run (fraction of scans)")
 a.set_ylabel("per-scan latency (ms),\nrolling median of 50 scans")

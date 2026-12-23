@@ -35,8 +35,10 @@ for ax, plat in zip(axes, ["P2", "P4"]):
         x = np.sort(lat); y = np.arange(1, len(x) + 1) / len(x)
         c, ls = STY[seq]
         ax.plot(x, y, color=c, ls=ls, lw=1.2, label=label)
-    ax.axvline(100, color="k", lw=0.8, ls=":")
-    ax.text(104, 0.04, "100 ms\n(10 Hz period)", fontsize=7)
+    ax.axvline(100, color="k", lw=0.8, ls="-.")
+    ax.text(104, 0.04, "100 ms\nKITTI period", fontsize=7)
+    ax.axvline(200, color="k", lw=0.8, ls=":")
+    ax.text(208, 0.20, "200 ms\nNCLT period", fontsize=7)
     ax.set_xscale("log"); ax.set_xlim(5, 10000)
     ax.set_xlabel("per-scan latency (ms), log scale")
     ax.set_title({"P2": "two cores (P2)", "P4": "four cores (P4)"}[plat])
