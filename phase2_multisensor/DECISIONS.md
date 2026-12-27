@@ -1279,3 +1279,35 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   median |component|, dataset body frame x forward, z down). The 2012-04-29 roll rate has its spectral peak at 1.95 Hz
   (pitch 0.86 Hz): a side-to-side rocking of about 2 Hz would make a constant-velocity guess poor at any rate near or
   below the sensor's 10 Hz. Hypothesis only; not tested.
+
+## 2026-12-27: experiment V (does a better motion guess remove NCLT's extra ICP iterations?), fixed BEFORE the V runs
+- Why: the paper's link "poor constant-velocity guess -> wide adaptive threshold -> ~3x ICP iterations" is post hoc
+  (C and R post-hoc entries). V tests it by intervention, and tests the paper's untested remedy "a better motion
+  prior, for example from an IMU" (Yassine asked on 2026-12-27 for all tests the paper still needs).
+- Design: KISS-ICP odometry only (default KISS-ICP config as in R-ICP, counters build, condition I, every scan), only
+  the initial guess changes; ICP still estimates the pose. scripts/prior_test.py, scripts/run_prior.sh (10 runs in
+  parallel, 2 TBB threads each, unpinned: counts, not timing). Modes:
+  - cv: KISS-ICP's own constant-velocity guess (baseline);
+  - oracle: relative ground-truth motion between the two scans (loader ground truth, rotation re-projected onto SO(3));
+  - odom: relative motion from NCLT's odometry_mu_100hz.csv (onboard wheel odometry + gyro, 6-DOF), nearest sample;
+  - imu: odom translation with the rotation from the raw MS25 gyro (ms25.csv, ~50 Hz) integrated between the scans.
+  Sessions: NCLT 2012-04-29 and 2012-08-04 (tuning sessions), all four modes; KITTI 00 cv and oracle (control).
+- Seen before writing the predictions (implementation smoke test, smoke session 2013-01-10, first 400 scans, not a
+  result): medians cv / oracle / odom / imu: sigma 2.17 / 1.27 / 1.27 / 1.10 m, iterations 27 / 24 / 24 / 24,
+  rotation deviation 0.0214 / 0.0127 / 0.0128 / 0.0109 rad. KITTI 05 first 300 scans cv / oracle: iterations 16 / 13.
+  An abort on the first oracle attempt (Sophus: float32 ground-truth rotation not orthogonal) was fixed by re-projecting
+  the relative rotation onto SO(3).
+- Predictions (confidence), medians over all scans of each run:
+  - V1 (low, after the smoke test): the oracle guess lowers NCLT ICP iterations by >= 30% vs cv on both sessions
+    (the mechanism as the paper words it).
+  - V2 (medium): the oracle guess lowers NCLT sigma by >= 30% vs cv on both sessions.
+  - V3 (medium): with the oracle guess NCLT still needs more iterations than KITTI 00 with the oracle guess, on both
+    sessions (the guess does not account for the whole gap).
+  - V4 (medium): odom gives iterations within +-10% of oracle on both sessions.
+  - V5 (low): imu gives lower sigma than odom on both sessions.
+- Acceptance: V1 met -> "a better motion guess removes a substantial part of NCLT's extra iterations (tested by
+  intervention)". V1 not met -> "a better guess does not remove most of the extra iterations; the post-hoc link from
+  the guess to the iterations is not supported, and what drives the iterations stays open". In both cases we report
+  the share of the NCLT-KITTI iteration gap that the oracle removes, and (descriptive, not judged) the odometry-only
+  ATE of cv / odom / imu (oracle ATE is not a fair accuracy number and is not reported as one).
+- Est. 30-40 min on the laptop (AC). Analysis: scripts/prior_analyse.py.
