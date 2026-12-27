@@ -1231,3 +1231,9 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   +1 / +2 / +6 % and median +3 / +5 / +8 %. Lookups grow 2.6-4.2x on NCLT (iterations x source points, median ratios), W 4.1-6.8x. So with
   per-lookup and per-point costs separated, the counts account for the NCLT registration time to within 8%.
   This model was chosen after seeing C4 fail; it is exploratory and labelled so in the paper.
+
+## 2026-12-27: paper "Why NCLT is slower" paragraph written from experiment C
+- Registered verdicts reported first (C1, C4 not met; C2, C3, C5, C6 met; "counts do not fully explain it"); the
+  motion-guess mechanism and the hash-lookup cost model are labelled post hoc; motion vs 5 Hz stream left open.
+  Limitations and conclusion updated to match; discussion names a better motion prior as an untested lever.
+  No PENDING left in main.tex.

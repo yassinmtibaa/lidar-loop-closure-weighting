@@ -5,7 +5,6 @@
 %% Compile: pdflatex main; bibtex main; pdflatex main; pdflatex main  (Overleaf does this automatically).
 %% The author block, acknowledgements and funding are in title_page.tex (submitted as a separate file).
 %% All numbers come from phase2_multisensor/DECISIONS.md. Post-hoc analyses (entry 2026-12-23) are labelled as such.
-%% One \pending{...} is left on purpose: the cause of NCLT's higher registration cost (investigation running).
 \documentclass[pdflatex,sn-mathphys-ay]{sn-jnl}
 
 \usepackage{graphicx}
@@ -403,10 +402,25 @@ and 1.76--1.84 times on NCLT, and the p99 1.62--1.74 and 1.88--1.99 times. Regis
 best (1.56--1.65 and 1.82--1.88 times). The maximum latency, set by burst scans, drops only 1.25--1.43 times on KITTI,
 which is why nearly all remaining KITTI misses at four cores are burst scans.
 
-\paragraph{Why NCLT is slower.} The extra cost of NCLT is in registration, not in the back-end. \pending{cause of
-NCLT's higher registration cost (points per scan after voxelization, ICP iterations, local-map size or motion of the
-platform), from the investigation registered in the decision log; to be added before submission, or this paragraph
-states that the cause is open.}
+\paragraph{Why NCLT is slower.} The extra cost of NCLT is in registration, not in the back-end. To find out why, we
+registered six predictions and then ran a separate, untimed build that counts, for each scan, the points and
+operations inside KISS-ICP; times come from the timing traces, matched scan by scan (Experiment~C in the decision
+log). NCLT scans have 2.4 times fewer raw points than KITTI's (median 49--52k against 122--126k), yet after
+voxelization they give as many or more ICP source points (1852--2255 against 1502--1979), so the prediction of fewer
+source points is not met. Registration takes 35--46 ICP iterations per scan against 14--16 (met), and each neighbour
+query visits 214--235 map points against 133--137, because the local map holds 2.2--3.4 times more points (met).
+Within each sequence, the number of map points visited in neighbour searches tracks per-scan registration time
+closely (Spearman correlation 0.91--0.98; met), and a linear cost model fitted on KITTI alone predicts NCLT's mean
+registration time 19--22\% too high, inside the registered 25\% (met). The main prediction is not met: the counted
+search work is 4.1--6.8 times KITTI's, but registration time only 2.4--3.9 times on four cores. By the registered
+rule, the counts explain the direction of the slowdown and the ordering of scans, not its full size. After the
+verdicts we looked further (post hoc, not registered). KISS-ICP's constant-velocity guess is about ten times worse in
+rotation on NCLT (median error 0.031--0.038\,rad against 0.002--0.003\,rad), which widens its adaptive
+correspondence threshold from 0.35--0.50\,m to 4.3--4.8\,m and is a plausible reason for the extra iterations; and a
+cost model with an added term for voxel hash lookups, chosen after the main prediction failed, predicts NCLT's mean
+registration time within 1--6\%. These observations suggest a mechanism but do not test it. Our data also cannot tell
+whether the poor motion guess comes from the Segway's motion or from the 5\,Hz stream, which doubles the motion
+between processed scans.
 
 \section{Run-time cost of the weightings}\label{sec:cost}
 
@@ -607,7 +621,8 @@ budget. Going from two to four cores lowers latency 1.4--1.8 times and turns KIT
 isolated misses, nearly all at local-map boundaries, but leaves 1.0--6.5\% of NCLT scans over its 200\,ms period. Because burst
 latency scales poorly with cores, extra cores do not remove the burst misses; moving closure detection off the critical path would, at the
 price of delayed closures. On data like NCLT with two cores, where the load reaches 0.91 of the period and misses come in
-runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. Skipping scans, or lowering the registration cost per scan, trades accuracy for
+runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, the post-hoc analysis points to the motion guess, so a better motion prior, from an IMU or from the
+full 10\,Hz stream, might lower the registration cost; this was not tested. Skipping scans, or lowering the registration cost per scan, trades accuracy for
 timeliness, and that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces. We did
 not measure it.
 
@@ -629,8 +644,9 @@ pacing were added after the timing verdicts and are descriptive; the registered 
 the study was framed around accuracy, and they assumed a 100\,ms period on NCLT, whose processed
 stream has a 200\,ms period; the NCLT deadline numbers were recomputed after the verdicts. We processed the 5\,Hz
 NCLT stream; a pipeline reading every 10\,Hz revolution would face a 100\,ms period with half the motion between
-scans, which we did not measure. The cause of NCLT's higher registration cost is not established in this
-version. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
+scans, which we did not measure. The cause of NCLT's higher registration cost is only partly established: the registered workload
+predictions explain its direction but not its size, the motion-guess mechanism is post hoc, and whether it comes from
+the platform's motion or from the 5\,Hz stream is open. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
 sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its
 test criterion. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
 local-map factors, and their clamp bound far more often than predicted. KISS-SLAM is not fully repeatable, and three
@@ -642,7 +658,8 @@ sessions, not scans, so the timing results rest on three KITTI sequences and thr
 On a CPU restricted to two or four cores, KISS-SLAM meets the 100\,ms period for most KITTI scans, while on NCLT,
 whose processed stream has a 200\,ms period, 9--33\% of scans miss it on two cores and 1.0--6.5\% on four, in long
 runs of ordinary scans. Almost all of the
-time goes into scan registration, and the longest scans are those that trigger loop-closure detection, not
+time goes into scan registration; on NCLT it needs two to three times more ICP iterations per scan, on a denser local
+map, which the registered counts explain in direction but not in full size, and the longest scans are those that trigger loop-closure detection, not
 pose-graph optimization; extra cores help registration but not detection. Pose-graph information weighting, by
 contrast, is not a timing concern: a fixed rotation weight costs nothing and, on KITTI, restores the local accuracy
 that loop closure takes away, while the untuned per-scan Hessian weights we tested cost under 5\% and improved nothing on our data. For a robot with a
