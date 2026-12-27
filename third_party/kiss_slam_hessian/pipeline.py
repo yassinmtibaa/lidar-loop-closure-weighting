@@ -46,6 +46,12 @@ class SlamPipeline(OdometryPipeline):
         jump: int = 0,
         refuse_scans: bool = False,
     ):
+        # Experiment K (DECISIONS 2026-12-27), both off unless set: KS_STRIDE=<k> processes every k-th scan (dataset,
+        # ground truth and frame timestamps strided alike); KS_PRIOR=<file.npy> holds one 4x4 relative motion per
+        # processed scan (KISS frame, entry 0 unused) that replaces KISS-ICP's constant-velocity delta before each scan.
+        if int(os.environ.get("KS_STRIDE", "1")) > 1:
+            dataset = _strided(dataset, int(os.environ["KS_STRIDE"]))
+        self._prior = np.load(os.environ["KS_PRIOR"]) if os.environ.get("KS_PRIOR") else None
         super().__init__(dataset=dataset, config=None, n_scans=n_scans, jump=jump)
         self.slam_config = load_config(config_file)
         self.config = self.slam_config.kiss_icp_config()
@@ -72,6 +78,8 @@ class SlamPipeline(OdometryPipeline):
     def _run_pipeline(self):
         for idx in trange(self._first, self._last, unit=" frames", dynamic_ncols=True):
             scan, timestamps = self._next(idx)
+            if self._prior is not None and idx > 0:
+                self.kiss_slam.odometry.last_delta = self._prior[idx]
             start_time = time.perf_counter_ns()
             self.kiss_slam.process_scan(scan, timestamps)
             self.times[idx - self._first] = time.perf_counter_ns() - start_time
@@ -156,3 +164,29 @@ class SlamPipeline(OdometryPipeline):
         dataframe = self._dataset[idx]
         frame, timestamps = dataframe
         return frame, timestamps
+
+
+class _Strided:
+    """Every k-th scan of a kiss_icp dataset (experiment K). Ground truth and frame timestamps are strided alike."""
+
+    def __init__(self, ds, k):
+        self._ds, self._k = ds, k
+        if hasattr(ds, "gt_poses"):
+            self.gt_poses = np.asarray(ds.gt_poses)[::k]
+
+    def __len__(self):
+        return (len(self._ds) + self._k - 1) // self._k
+
+    def __getitem__(self, i):
+        return self._ds[i * self._k]
+
+    def __getattr__(self, name):
+        attr = getattr(self._ds, name)
+        if name == "get_frames_timestamps":
+            return lambda: np.asarray(attr())[:: self._k]
+        return attr
+
+
+def _strided(ds, k):
+    # keep the dataset's class name: the base pipeline uses it in its log
+    return type(ds.__class__.__name__, (_Strided,), {})(ds, k)

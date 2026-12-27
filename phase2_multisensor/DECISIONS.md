@@ -1311,3 +1311,38 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   the share of the NCLT-KITTI iteration gap that the oracle removes, and (descriptive, not judged) the odometry-only
   ATE of cv / odom / imu (oracle ATE is not a fair accuracy number and is not reported as one).
 - Est. 30-40 min on the laptop (AC). Analysis: scripts/prior_analyse.py.
+
+## 2026-12-27: experiment K (accuracy vs computation, and stage timings), fixed BEFORE any K run
+- Why: Prof. Noura's feedback (relayed by Yassine, 2026-12-23) asks for an accuracy-computation trade-off; the paper
+  says skipping scans or lowering the per-scan registration cost would trade accuracy for timeliness, but did not
+  measure it. The outside review asked for finer stage timings. Yassine asked on 2026-12-27 for all tests still needed.
+- Build: the T build (.venv-hessian), with three env-gated additions that are off unless set (environment change,
+  logged here): KS_STRIDE=<k> (process every k-th scan; dataset, ground truth and frame timestamps strided alike) and
+  KS_PRIOR=<npy> (per-scan motion prior) in third_party/kiss_slam_hessian/pipeline.py; KS_STAGES=<file> (per
+  register_frame: preprocess, voxelize, ICP, update, perf_counter_ns) in third_party/kiss_icp_hessian/kiss_icp.py,
+  copied by scripts/build_hessian_env.sh. With none set, the code path is T's apart from one None check per scan.
+- Protocol as T: P2 (CPUs 4,6, max_num_threads 2), condition I, 2.6 GHz pin (sudo scripts/pin_freq.sh, by Yassine),
+  turbo off, AC power, ONE job at a time and only when no other experiment runs (scripts/run_tradeoff.sh waits for all
+  of these before each run). Run list and order: scripts/tradeoff_runs.txt.
+- Gate K0: KITTI 05, default config, stage timers on, one run: per-scan median and p99 within 5% of the mean of
+  T_I_P2_05_r1-r3. If not: stop, log, fix the implementation only.
+- Stage timings (descriptive, not judged): default config with stage timers, r1, on KITTI 00, KITTI 05 (= K0) and NCLT
+  2012-04-29.
+- Knobs, 3 runs each, on KITTI 00, KITTI 05 and NCLT 2012-04-29 (tuning session; KITTI 08 is a test sequence and is
+  not used for accuracy): S2 = every 2nd scan (KITTI 5 Hz, NCLT 2.5 Hz; the stream's period doubles to 200 / 400 ms);
+  C20 = at most 20 ICP iterations per scan (default 500). Baseline: T_I_P2 r1-r3 (same build, same pin, same config).
+- Metrics: total processing time (sum of per-scan totals), per-scan median / p99 / max, share of scans over the period
+  of the processed stream (KITTI 100 ms x stride, NCLT 200 ms x stride); accuracy ATE (evo_ape kitti -a), KITTI %
+  (pipeline log), closures. Rule as T: a difference counts if the 3-run ranges are disjoint AND the means differ by
+  more than 5% (timing); for accuracy, disjoint ranges.
+- Predictions (confidence):
+  - K1 (high): S2 lowers total processing time by >= 40% vs baseline on all three sequences.
+  - K2 (medium): S2 makes the KITTI % worse beyond noise on KITTI 00 and 05.
+  - K3 (low): S2 leaves NCLT 2012-04-29 ATE within noise.
+  - K4 (medium): C20 lowers NCLT 2012-04-29 mean per-scan time by >= 25% (beyond noise) and changes KITTI 00 and 05
+    mean per-scan time by less than 10%.
+  - K5 (low): C20 leaves NCLT 2012-04-29 ATE and KITTI % within noise.
+  - K6 (low): with S2, the share of scans over the doubled period is under 1% on KITTI and under 5% on NCLT.
+- A motion-prior configuration (P) is added only if experiment V shows a prior lowers the iterations, by an amendment
+  registered before its runs.
+- Est. 3.7 h of laptop time at P2, after V ends. Analysis: scripts/tradeoff_analyse.py.
