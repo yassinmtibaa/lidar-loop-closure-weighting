@@ -1224,3 +1224,25 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   +1 / +2 / +6 % and median +3 / +5 / +8 %. Lookups grow 2.6-4.2x on NCLT (iterations x source points, median ratios), W 4.1-6.8x. So with
   per-lookup and per-point costs separated, the counts account for the NCLT registration time to within 8%.
   This model was chosen after seeing C4 fail; it is exploratory and labelled so in the paper.
+
+## 2026-12-27: experiment R (scan rate vs platform: why KISS-ICP's motion guess is poor on NCLT), fixed BEFORE any R run
+- Question (Yassine, 2026-12-27): is NCLT's bad constant-velocity guess (C post hoc: rotation deviation ~10x KITTI's,
+  sigma ~10x, ~3x ICP iterations) caused by the 5 Hz stream or by the Segway's motion? The 10 Hz NCLT lidar
+  (velodyne_hits.bin) is not on the laptop, so two indirect tests:
+  - R-ICP: KISS-ICP odometry only (no SLAM; default KISS-ICP config, max_num_threads 4, counters build, condition I)
+    at the native rate (stride 1) and at half the rate (stride 2: every other scan) on KITTI 00/05/08 (10 -> 5 Hz) and
+    NCLT 2012-04-29 (5 -> 2.5 Hz). Medians of sigma, ICP iterations, model deviation. scripts/rate_test.py,
+    scripts/run_rate.sh, 3 jobs, laptop on AC, unpinned (counts, not timing). Est. 30 min.
+  - R-GT: constant-velocity prediction error of the ground-truth trajectories (no lidar): predict pose k+1 from k and
+    k-1 at spacing dt, compare with the truth; median rotation and translation error at dt = 0.1 s and 0.2 s, KITTI
+    00/05/08 (poses at 10 Hz; 0.2 s by taking every other pose) and NCLT 2012-01-15/04-29/08-04 (ground truth ~150 Hz,
+    interpolated by the dataset; we take the nearest ground-truth sample to each time, no further interpolation). scripts/rate_gt.py.
+    Caveat: both ground truths are smoothed SLAM solutions, so fast vibration is under-represented.
+- Predictions (confidence):
+  - R1 (medium): KITTI at 5 Hz: median sigma < 2.2 m and median iterations < 25 on every KITTI sequence (rate alone does
+    not make a car look like NCLT; NCLT at 5 Hz has 4.3-4.8 m and 35-46 in the C runs).
+  - R2 (medium): NCLT 2012-04-29 at 2.5 Hz has higher median sigma and iterations than at 5 Hz (odometry-only runs).
+  - R3 (medium): R-GT median rotation prediction error of NCLT at dt = 0.1 s is >= 3x KITTI's at dt = 0.1 s on every
+    pair of sequences (the Segway's motion is harder to predict even at the sensor's full rate).
+- Acceptance: R1 and R3 met -> "mainly the platform's motion; the 5 Hz rate adds to it" (R2 tells by how much).
+  KITTI at 5 Hz reaching sigma >= 3 m on any sequence -> "the rate alone can explain it". Otherwise "both, not separated".
