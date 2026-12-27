@@ -1,0 +1,18 @@
+CV rotation error (rad), median, at 0.1 / 0.2 / 0.4 s
+  NCLT 2012-04-29: 0.0165 / 0.0450 / 0.0438
+  KITTI 00: 0.0032 / 0.0093 / 0.0201
+Median |rotation error| per body axis (rad). NCLT body frame x fwd, y right, z down: roll, pitch, yaw. KITTI camera frame x right, y down, z fwd: pitch, yaw, roll
+  NCLT 2012-01-15 0.1: 0.0058 0.0025 0.0064
+  NCLT 2012-01-15 0.2: 0.0153 0.0080 0.0164
+  NCLT 2012-04-29 0.1: 0.0087 0.0025 0.0079
+  NCLT 2012-04-29 0.2: 0.0228 0.0078 0.0204
+  NCLT 2012-08-04 0.1: 0.0061 0.0025 0.0065
+  NCLT 2012-08-04 0.2: 0.0163 0.0080 0.0168
+  KITTI 00 0.1: 0.0016 0.0006 0.0013
+  KITTI 00 0.2: 0.0045 0.0018 0.0031
+  KITTI 05 0.1: 0.0011 0.0004 0.0010
+  KITTI 05 0.2: 0.0031 0.0013 0.0021
+  KITTI 08 0.1: 0.0012 0.0005 0.0011
+  KITTI 08 0.2: 0.0034 0.0017 0.0024
+NCLT 2012-04-29 roll-rate spectral peak (0.3-20 Hz): 1.95 Hz
+NCLT 2012-04-29 pitch-rate spectral peak (0.3-20 Hz): 0.86 Hz

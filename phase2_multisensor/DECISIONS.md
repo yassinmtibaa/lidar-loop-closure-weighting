@@ -1246,3 +1246,36 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
     pair of sequences (the Segway's motion is harder to predict even at the sensor's full rate).
 - Acceptance: R1 and R3 met -> "mainly the platform's motion; the 5 Hz rate adds to it" (R2 tells by how much).
   KITTI at 5 Hz reaching sigma >= 3 m on any sequence -> "the rate alone can explain it". Otherwise "both, not separated".
+
+## 2026-12-27: experiment R verdicts -> R1, R3 MET; R2 NOT MET; "mainly the platform's motion; the 5 Hz rate adds to it"
+- R-GT ran first (scripts/rate_gt.py, seconds, ground truth only); R-ICP: 8 odometry-only runs, laptop on AC, under
+  systemd-inhibit, 3 jobs, 16:26-16:45 CET, all exit 0 (scripts/run_rate.sh). Verdicts by scripts/rate_analyse.py ->
+  results/rate/R_verdicts.txt (written after the runs; it applies the registered rules unchanged). Files:
+  results/rate/R_<seq>_s<stride>.jsonl, R_gt.txt.
+- R-ICP medians (sigma m / iterations / rotation deviation rad), native rate -> half rate:
+  KITTI 00 0.50/16/0.0032 -> 1.34/18/0.0086; 05 0.35/15/0.0021 -> 0.90/17/0.0055; 08 0.38/17/0.0025 -> 0.98/18/0.0065;
+  NCLT 2012-04-29 4.85/46/0.0376 -> 6.30/42/0.0402. (The odometry-only 5 Hz NCLT run matches the C KISS-SLAM run:
+  sigma 4.85, 46 iterations.)
+- R-GT median constant-velocity rotation error (rad) at 0.1 -> 0.2 s: KITTI 00 0.0032 -> 0.0093, 05 0.0023 -> 0.0061,
+  08 0.0025 -> 0.0070; NCLT 01-15 0.0128 -> 0.0354, 04-29 0.0165 -> 0.0450, 08-04 0.0132 -> 0.0367.
+- R1 MET: KITTI at 5 Hz, sigma 1.34 / 0.90 / 0.98 m (< 2.2), iterations 18 / 17 / 18 (< 25).
+- R2 NOT MET: NCLT 2012-04-29 at 2.5 Hz, sigma rose (4.85 -> 6.30 m) but iterations fell (46 -> 42); both had to rise.
+- R3 MET: at the sensor's full 10 Hz spacing (0.1 s), NCLT's ground-truth CV rotation error is 4.0-7.2x KITTI's
+  (smallest pairwise ratio 4.0, bound 3).
+- Acceptance as registered: R1 and R3 met -> "mainly the platform's motion; the 5 Hz rate adds to it". KITTI at 5 Hz
+  never came near NCLT (sigma at most 1.34 m vs 4.85 m; 17-18 vs 46 iterations).
+- How much the rate adds (descriptive): halving the rate multiplies the ground-truth CV rotation error by 2.6-2.9x on
+  both datasets; on KITTI, ICP sigma by 2.6-2.7x but iterations only by +1 to +3. So processing every scan of the 10 Hz
+  NCLT stream would shrink the guess error roughly 2.7x (ground truth), but NCLT at 10 Hz would still be 4-7x KITTI's.
+  Not measured with lidar: the 10 Hz NCLT stream (velodyne_hits.bin) is not on the laptop.
+
+## 2026-12-27: experiment R, POST HOC (after the verdicts, NOT registered, nothing judged)
+- scripts/rate_posthoc.py -> results/rate/R_posthoc.txt. Ground truth only; both ground truths are smoothed SLAM
+  solutions, so this is indicative.
+- NCLT's CV rotation error stops growing beyond 0.2 s (2012-04-29: 0.0165 / 0.0450 / 0.0438 rad at 0.1 / 0.2 / 0.4 s;
+  KITTI 00 keeps growing: 0.0032 / 0.0093 / 0.0201). This fits R2: from 5 to 2.5 Hz the ICP rotation deviation barely
+  changes (0.0376 -> 0.0402), so iterations do not rise.
+- On NCLT the error is mostly about the roll and yaw axes (0.2 s: roll 0.015-0.023, yaw 0.016-0.020, pitch 0.008 rad,
+  median |component|, dataset body frame x forward, z down). The 2012-04-29 roll rate has its spectral peak at 1.95 Hz
+  (pitch 0.86 Hz): a side-to-side rocking of about 2 Hz would make a constant-velocity guess poor at any rate near or
+  below the sensor's 10 Hz. Hypothesis only; not tested.
