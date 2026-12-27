@@ -418,9 +418,19 @@ verdicts we looked further (post hoc, not registered). KISS-ICP's constant-veloc
 rotation on NCLT (median error 0.031--0.038\,rad against 0.002--0.003\,rad), which widens its adaptive
 correspondence threshold from 0.35--0.50\,m to 4.3--4.8\,m and is a plausible reason for the extra iterations; and a
 cost model with an added term for voxel hash lookups, chosen after the main prediction failed, predicts NCLT's mean
-registration time within 1--6\%. These observations suggest a mechanism but do not test it. Our data also cannot tell
-whether the poor motion guess comes from the Segway's motion or from the 5\,Hz stream, which doubles the motion
-between processed scans.
+registration time within 1--6\%. These observations suggest a mechanism but do not test it.
+
+Whether the poor motion guess comes from the Segway or from the 5\,Hz stream was tested next, with three further
+predictions registered before the runs (Experiment~R in the decision log). The 10\,Hz NCLT lidar stream was not
+available to us, so the tests are indirect. KITTI processed at 5\,Hz, every other scan, widens the threshold to
+0.90--1.34\,m and needs 17--18 iterations, far from NCLT's 4.85\,m and 46 at the same rate (met). From the ground
+truth at the sensor's full 0.1\,s spacing, the constant-velocity rotation error on NCLT is 4.0--7.2 times KITTI's
+(0.013--0.017 against 0.002--0.003\,rad; met). But NCLT 2012-04-29 processed at 2.5\,Hz widened the threshold
+(4.85 to 6.30\,m) while the iterations fell (46 to 42), where both were predicted to rise (not met). By the
+registered rule, the poor guess comes mainly from the platform's motion, and the 5\,Hz rate adds to it: halving the
+rate multiplies the ground-truth guess error by 2.6--2.9 on both datasets. Both ground truths are smoothed SLAM
+solutions, the 10\,Hz comparison rests on ground truth alone, and the link from guess error to iterations remains
+post hoc; the failed prediction at 2.5\,Hz shows that it is not a simple one.
 
 \section{Run-time cost of the weightings}\label{sec:cost}
 
@@ -621,8 +631,9 @@ budget. Going from two to four cores lowers latency 1.4--1.8 times and turns KIT
 isolated misses, nearly all at local-map boundaries, but leaves 1.0--6.5\% of NCLT scans over its 200\,ms period. Because burst
 latency scales poorly with cores, extra cores do not remove the burst misses; moving closure detection off the critical path would, at the
 price of delayed closures. On data like NCLT with two cores, where the load reaches 0.91 of the period and misses come in
-runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, the post-hoc analysis points to the motion guess, so a better motion prior, from an IMU or from the
-full 10\,Hz stream, might lower the registration cost; this was not tested. Skipping scans, or lowering the registration cost per scan, trades accuracy for
+runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, the analysis points to the motion guess, which is poor mainly because of the platform's motion; a better
+motion prior, for example from an IMU, might lower the registration cost more than processing the full 10\,Hz stream
+would, but neither was tested. Skipping scans, or lowering the registration cost per scan, trades accuracy for
 timeliness, and that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces. We did
 not measure it.
 
@@ -645,8 +656,9 @@ the study was framed around accuracy, and they assumed a 100\,ms period on NCLT,
 stream has a 200\,ms period; the NCLT deadline numbers were recomputed after the verdicts. We processed the 5\,Hz
 NCLT stream; a pipeline reading every 10\,Hz revolution would face a 100\,ms period with half the motion between
 scans, which we did not measure. The cause of NCLT's higher registration cost is only partly established: the registered workload
-predictions explain its direction but not its size, the motion-guess mechanism is post hoc, and whether it comes from
-the platform's motion or from the 5\,Hz stream is open. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
+predictions explain its direction but not its size, the link from the motion guess to the extra iterations is post hoc,
+and the test that attributes the poor guess mainly to the platform's motion rather than the 5\,Hz stream is indirect
+(no 10\,Hz NCLT lidar run; smoothed ground truth) and had one of its three predictions fail. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
 sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its
 test criterion. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
 local-map factors, and their clamp bound far more often than predicted. KISS-SLAM is not fully repeatable, and three

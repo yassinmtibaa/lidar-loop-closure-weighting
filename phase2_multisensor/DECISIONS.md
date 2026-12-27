@@ -1291,3 +1291,8 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   median |component|, dataset body frame x forward, z down). The 2012-04-29 roll rate has its spectral peak at 1.95 Hz
   (pitch 0.86 Hz): a side-to-side rocking of about 2 Hz would make a constant-velocity guess poor at any rate near or
   below the sensor's 10 Hz. Hypothesis only; not tested.
+
+## 2026-12-27: paper updated with experiment R
+- "Why NCLT is slower" gains a second paragraph: R1, R3 met, R2 not met; registered reading "mainly the platform's
+  motion; the 5 Hz rate adds to it"; caveats (no 10 Hz NCLT lidar run, smoothed ground truth, guess->iterations link
+  post hoc). Limitations and the discussion's motion-prior sentence updated. Roll-rocking hypothesis not in the paper.
