@@ -1194,3 +1194,40 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   post-hoc correction. Abstract, Sec. 4, Tables 2/3, clustering, temporal-dependence, utilization/pacing, discussion,
   limitations and conclusion now use the numbers from the CORRECTION entry above (T_posthoc / T_weaklyhard CSVs).
   Figures from ec4ddda (200 ms line). Limitation added: the 10 Hz stream (100 ms, half the motion) was not measured.
+
+## 2026-12-27: experiment C run and verdicts -> C2, C3, C5, C6 MET; C1, C4 NOT MET; "counts do not fully explain it"
+- Run (Yassine's "run", 2026-12-27): laptop, AC, under systemd-inhibit, 3 jobs, unpinned, 15:43-16:14 CET. All six exit
+  0; wall 2:07-3:22 (KITTI), 18:16 / 22:40 / 30:37 (NCLT 04-29 / 08-04 / 01-15); peak RSS 1.24-2.17 GB. Scan counts
+  equal the T traces on all six (4541 / 2761 / 4071 / 33463 / 12962 / 24014), so C5 and C6 are judged.
+  Files: results/counters/C_<seq>.{jsonl,time}; verdicts results/counters/C_verdicts.txt, C_summary.csv
+  (scripts/counters_analyse.py; one change after the run: the C6 verdict was printed as "True", now "MET").
+- Medians, KITTI 00/05/08 vs NCLT 01-15/04-29/08-04: raw points 122-126k vs 49-52k; ICP source points 1502/1675/1979
+  vs 2255/2246/1852; ICP iterations 16/14/15 vs 42/46/35 (none at the 500 cap); points per neighbour query 133-137 vs
+  214-235; neighbour points per scan 3.2-4.3e6 vs 14-24e6; local-map points 1.2-1.5e5 vs 3.4-4.1e5; sigma 0.35-0.50 m
+  vs 4.3-4.8 m.
+- C1 NOT MET: NCLT has MORE ICP source points on 01-15 and 04-29 (fewer raw points, but they fill more 1.5 m voxels).
+- C2 MET: iterations 2.3-3.1x KITTI's (pooled medians).
+- C3 MET: points per query 1.59-1.75x the pooled KITTI median, and 214-235 vs at most 137 on any KITTI sequence (>= 1.5x each).
+- C4 NOT MET: neighbour-points ratio NCLT/KITTI 6.19 / 6.77 / 4.08 vs register_frame ratio 3.48 / 3.86 / 2.41 at P4
+  (W/reg 1.70-1.78; P2 1.49-1.52). Counted work overstates the time ratio by ~1.7x.
+- C5 MET: Spearman(W_scan, reg P4 r1) 0.968 / 0.965 / 0.978 / 0.940 / 0.905 / 0.937.
+- C6 MET: KITTI-fitted reg = 3.81e-6 W + 8.18e-4 n_down + 0.80 predicts NCLT mean reg +19.0 / +21.3 / +21.9 %.
+- Acceptance as registered: C4 failed -> "the workload counts do not fully explain the NCLT slowdown". The direction
+  and the within-run ordering are explained (C5, C6), the size of the ratio is not by W alone.
+
+## 2026-12-27: experiment C, POST HOC (after the verdicts, NOT registered, nothing judged)
+- scripts/counters_posthoc.py -> results/counters/C_posthoc.txt.
+- Why so many iterations: KISS-ICP's constant-velocity guess is much worse on NCLT. Median model deviation (guess vs
+  ICP result) 0.17-0.20 m and 0.031-0.038 rad on NCLT vs 0.03 m and 0.002-0.003 rad on KITTI; median rotation step per
+  processed scan 0.028-0.030 vs 0.004-0.006 rad. KISS-ICP's adaptive threshold scales rotation error by the max range
+  (2 * 100 m * sin(r/2) = 3.1-3.7 m vs 0.2-0.3 m), so sigma is ~10x KITTI's (4.3-4.8 vs 0.35-0.50 m): correspondences
+  up to 3 sigma (~13-15 m) are kept and the robust kernel is wide, and ICP needs 35-46 iterations instead of 14-16.
+  We cannot separate the two causes of the bad guess with the data here: the Segway's motion (pitching, turning in
+  place) and the 5 Hz stream (200 ms between processed scans; the 10 Hz velodyne_hits.bin is not on the laptop).
+- Why each iteration costs more: the local map holds 2.2-3.4x more points (slow platform: voxels fill to the
+  20-point cap), so 1.6-1.75x more points per query; 1.1-1.4x more source points.
+- Why W overstates time (C4): a cost model with a hash-lookup term (27 voxel lookups per query per iteration),
+  reg = 2.09e-6 W + 1.02e-5 lookups + 4.79e-4 n_down + 2.40, fitted on KITTI only (I, P4, r1), predicts NCLT mean reg
+  +1 / +2 / +6 % and median +3 / +5 / +8 %. Lookups grow 2.6-4.2x on NCLT (iterations x source points, median ratios), W 4.1-6.8x. So with
+  per-lookup and per-point costs separated, the counts account for the NCLT registration time to within 8%.
+  This model was chosen after seeing C4 fail; it is exploratory and labelled so in the paper.

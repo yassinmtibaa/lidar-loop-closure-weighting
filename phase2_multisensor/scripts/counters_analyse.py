@@ -102,7 +102,7 @@ else:
         c = C[n]; pred = (coef[0] * c["neighbor_points"] + coef[1] * c["n_down"] + coef[2]).mean()
         obs = S[n]["reg_mean_P4_r1"]; ok &= abs(pred / obs - 1) <= 0.25
         P(f"  {n}: predicted mean {pred:.1f} ms, observed {obs:.1f} ms, {100 * (pred / obs - 1):+.1f}%")
-    V["C6"] = ok
+    V["C6"] = bool(ok)
 # descriptive split of the W ratio
 P("Split of median ratios NCLT / pooled KITTI (descriptive): n_source x iterations x per_query ~ W_scan")
 for n in NCLT:

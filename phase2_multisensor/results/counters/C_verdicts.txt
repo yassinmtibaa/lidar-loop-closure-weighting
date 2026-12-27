@@ -1,0 +1,30 @@
+seq scans | median: n_raw n_source iterations per_query W_scan(1e6) map_points sigma step_t step_r | reg P4 P2 ms
+00 4541 | 1.222e+05 1502 16 133.1 3.18 1.225e+05 0.4954 0.8529 0.00566 | 19.6 30.7
+05 2761 | 1.259e+05 1675 14 133.2 3.24 1.214e+05 0.353 0.8648 0.00379 | 19.7 32.0
+08 4071 | 1.236e+05 1979 15 137 4.32 1.514e+05 0.376 0.8528 0.004604 | 24.8 41.0
+2012-01-15 33463 | 5.158e+04 2255 42 228.4 21.4 4.137e+05 4.304 0.2683 0.02759 | 72.3 135.6
+2012-04-29 12962 | 5.147e+04 2246 46 234.8 23.5 4.03e+05 4.845 0.2869 0.02999 | 80.2 150.9
+2012-08-04 24014 | 4.881e+04 1852 35 213.5 14.1 3.389e+05 4.295 0.2691 0.02789 | 50.0 90.9
+C4 (W ratio, reg ratio, W/reg) vs pooled KITTI:
+  P4 2012-01-15: 6.19 3.48 1.78
+  P4 2012-04-29: 6.77 3.86 1.76
+  P4 2012-08-04: 4.08 2.41 1.70
+  P2 2012-01-15: 6.19 4.07 1.52
+  P2 2012-04-29: 6.77 4.53 1.49
+  P2 2012-08-04: 4.08 2.73 1.50
+C5 Spearman(W_scan, reg P4 r1): {'00': np.float64(0.968), '05': np.float64(0.965), '08': np.float64(0.978), '2012-01-15': np.float64(0.94), '2012-04-29': np.float64(0.905), '2012-08-04': np.float64(0.937)} {}
+C6 fit on KITTI (P4 r1): reg_ms = 3.812e-06 * W_scan + 8.176e-04 * n_down + 0.798
+  2012-01-15: predicted mean 104.2 ms, observed 87.6 ms, +19.0%
+  2012-04-29: predicted mean 113.3 ms, observed 93.4 ms, +21.3%
+  2012-08-04: predicted mean 67.9 ms, observed 55.7 ms, +21.9%
+Split of median ratios NCLT / pooled KITTI (descriptive): n_source x iterations x per_query ~ W_scan
+  2012-01-15: n_source 1.37 iterations 2.80 per_query 1.70 neighbor_points 6.19
+  2012-04-29: n_source 1.36 iterations 3.07 per_query 1.75 neighbor_points 6.77
+  2012-08-04: n_source 1.12 iterations 2.33 per_query 1.59 neighbor_points 4.08
+C1 NOT MET
+C2 MET
+C3 MET
+C4 NOT MET
+C5 MET
+C6 MET
+Acceptance: the counts do not fully explain it
