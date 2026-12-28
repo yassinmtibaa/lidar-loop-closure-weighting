@@ -1,0 +1,23 @@
+# Experiment K run list (order fixed before any K run). Gate K0 first, then stage-timing default runs, then the knobs,
+# 3 repeats, configuration order rotated per repeat.
+K0_D_05 kitti 05 D stages
+K_D_00_r1 kitti 00 D stages
+K_D_2012-04-29_r1 nclt 2012-04-29 D stages
+K_S2_00_r1 kitti 00 S2
+K_C20_00_r1 kitti 00 C20
+K_S2_05_r1 kitti 05 S2
+K_C20_05_r1 kitti 05 C20
+K_S2_2012-04-29_r1 nclt 2012-04-29 S2
+K_C20_2012-04-29_r1 nclt 2012-04-29 C20
+K_C20_00_r2 kitti 00 C20
+K_S2_00_r2 kitti 00 S2
+K_C20_05_r2 kitti 05 C20
+K_S2_05_r2 kitti 05 S2
+K_C20_2012-04-29_r2 nclt 2012-04-29 C20
+K_S2_2012-04-29_r2 nclt 2012-04-29 S2
+K_S2_00_r3 kitti 00 S2
+K_C20_00_r3 kitti 00 C20
+K_S2_05_r3 kitti 05 S2
+K_C20_05_r3 kitti 05 C20
+K_S2_2012-04-29_r3 nclt 2012-04-29 S2
+K_C20_2012-04-29_r3 nclt 2012-04-29 C20

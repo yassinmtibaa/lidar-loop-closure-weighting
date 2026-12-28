@@ -1,0 +1,11 @@
+2026-12-28T13:33:43+01:00
+name=K0_D_05 dl=kitti seq=05 cfg=D cpus=4,6 threads=2
+cpu4 governor=performance cur_khz=800297 min_khz=2600000 max_khz=2600000
+cpu6 governor=performance cur_khz=800591 min_khz=2600000 max_khz=2600000
+no_turbo=1
+loadavg=1.77 5.14 9.57 1/2359 230098
+KISS_ICP_HESSIAN=0
+KS_TIMING=/home/yassine/lidar_loop/.claude/worktrees/silly-bose-d05a43/phase2_multisensor/results/tradeoff/K0_D_05.jsonl
+KS_STAGES=/home/yassine/lidar_loop/.claude/worktrees/silly-bose-d05a43/phase2_multisensor/results/tradeoff/K0_D_05.stages.jsonl
+        max_num_iterations: 500
+        max_num_threads: 2

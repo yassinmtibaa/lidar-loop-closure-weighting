@@ -10,3 +10,6 @@ results/hessian_pass_*.npz
 .venv-counters/
 results/counters/*_seq/
 results/counters/*.log
+results/tradeoff/*_seq*/
+results/tradeoff/*.log
+results/prior/*.log

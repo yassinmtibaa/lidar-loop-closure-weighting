@@ -1296,3 +1296,143 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - "Why NCLT is slower" gains a second paragraph: R1, R3 met, R2 not met; registered reading "mainly the platform's
   motion; the 5 Hz rate adds to it"; caveats (no 10 Hz NCLT lidar run, smoothed ground truth, guess->iterations link
   post hoc). Limitations and the discussion's motion-prior sentence updated. Roll-rocking hypothesis not in the paper.
+## 2026-12-27: experiment V (does a better motion guess remove NCLT's extra ICP iterations?), fixed BEFORE the V runs
+- Why: the paper's link "poor constant-velocity guess -> wide adaptive threshold -> ~3x ICP iterations" is post hoc
+  (C and R post-hoc entries). V tests it by intervention, and tests the paper's untested remedy "a better motion
+  prior, for example from an IMU" (Yassine asked on 2026-12-27 for all tests the paper still needs).
+- Design: KISS-ICP odometry only (default KISS-ICP config as in R-ICP, counters build, condition I, every scan), only
+  the initial guess changes; ICP still estimates the pose. scripts/prior_test.py, scripts/run_prior.sh (10 runs in
+  parallel, 2 TBB threads each, unpinned: counts, not timing). Modes:
+  - cv: KISS-ICP's own constant-velocity guess (baseline);
+  - oracle: relative ground-truth motion between the two scans (loader ground truth, rotation re-projected onto SO(3));
+  - odom: relative motion from NCLT's odometry_mu_100hz.csv (onboard wheel odometry + gyro, 6-DOF), nearest sample;
+  - imu: odom translation with the rotation from the raw MS25 gyro (ms25.csv, ~50 Hz) integrated between the scans.
+  Sessions: NCLT 2012-04-29 and 2012-08-04 (tuning sessions), all four modes; KITTI 00 cv and oracle (control).
+- Seen before writing the predictions (implementation smoke test, smoke session 2013-01-10, first 400 scans, not a
+  result): medians cv / oracle / odom / imu: sigma 2.17 / 1.27 / 1.27 / 1.10 m, iterations 27 / 24 / 24 / 24,
+  rotation deviation 0.0214 / 0.0127 / 0.0128 / 0.0109 rad. KITTI 05 first 300 scans cv / oracle: iterations 16 / 13.
+  An abort on the first oracle attempt (Sophus: float32 ground-truth rotation not orthogonal) was fixed by re-projecting
+  the relative rotation onto SO(3).
+- Predictions (confidence), medians over all scans of each run:
+  - V1 (low, after the smoke test): the oracle guess lowers NCLT ICP iterations by >= 30% vs cv on both sessions
+    (the mechanism as the paper words it).
+  - V2 (medium): the oracle guess lowers NCLT sigma by >= 30% vs cv on both sessions.
+  - V3 (medium): with the oracle guess NCLT still needs more iterations than KITTI 00 with the oracle guess, on both
+    sessions (the guess does not account for the whole gap).
+  - V4 (medium): odom gives iterations within +-10% of oracle on both sessions.
+  - V5 (low): imu gives lower sigma than odom on both sessions.
+- Acceptance: V1 met -> "a better motion guess removes a substantial part of NCLT's extra iterations (tested by
+  intervention)". V1 not met -> "a better guess does not remove most of the extra iterations; the post-hoc link from
+  the guess to the iterations is not supported, and what drives the iterations stays open". In both cases we report
+  the share of the NCLT-KITTI iteration gap that the oracle removes, and (descriptive, not judged) the odometry-only
+  ATE of cv / odom / imu (oracle ATE is not a fair accuracy number and is not reported as one).
+- Est. 30-40 min on the laptop (AC). Analysis: scripts/prior_analyse.py.
+
+## 2026-12-27: experiment K (accuracy vs computation, and stage timings), fixed BEFORE any K run
+- Why: Prof. Noura's feedback (relayed by Yassine, 2026-12-23) asks for an accuracy-computation trade-off; the paper
+  says skipping scans or lowering the per-scan registration cost would trade accuracy for timeliness, but did not
+  measure it. The outside review asked for finer stage timings. Yassine asked on 2026-12-27 for all tests still needed.
+- Build: the T build (.venv-hessian), with three env-gated additions that are off unless set (environment change,
+  logged here): KS_STRIDE=<k> (process every k-th scan; dataset, ground truth and frame timestamps strided alike) and
+  KS_PRIOR=<npy> (per-scan motion prior) in third_party/kiss_slam_hessian/pipeline.py; KS_STAGES=<file> (per
+  register_frame: preprocess, voxelize, ICP, update, perf_counter_ns) in third_party/kiss_icp_hessian/kiss_icp.py,
+  copied by scripts/build_hessian_env.sh. With none set, the code path is T's apart from one None check per scan.
+- Protocol as T: P2 (CPUs 4,6, max_num_threads 2), condition I, 2.6 GHz pin (sudo scripts/pin_freq.sh, by Yassine),
+  turbo off, AC power, ONE job at a time and only when no other experiment runs (scripts/run_tradeoff.sh waits for all
+  of these before each run). Run list and order: scripts/tradeoff_runs.txt.
+- Gate K0: KITTI 05, default config, stage timers on, one run: per-scan median and p99 within 5% of the mean of
+  T_I_P2_05_r1-r3. If not: stop, log, fix the implementation only.
+- Stage timings (descriptive, not judged): default config with stage timers, r1, on KITTI 00, KITTI 05 (= K0) and NCLT
+  2012-04-29.
+- Knobs, 3 runs each, on KITTI 00, KITTI 05 and NCLT 2012-04-29 (tuning session; KITTI 08 is a test sequence and is
+  not used for accuracy): S2 = every 2nd scan (KITTI 5 Hz, NCLT 2.5 Hz; the stream's period doubles to 200 / 400 ms);
+  C20 = at most 20 ICP iterations per scan (default 500). Baseline: T_I_P2 r1-r3 (same build, same pin, same config).
+- Metrics: total processing time (sum of per-scan totals), per-scan median / p99 / max, share of scans over the period
+  of the processed stream (KITTI 100 ms x stride, NCLT 200 ms x stride); accuracy ATE (evo_ape kitti -a), KITTI %
+  (pipeline log), closures. Rule as T: a difference counts if the 3-run ranges are disjoint AND the means differ by
+  more than 5% (timing); for accuracy, disjoint ranges.
+- Predictions (confidence):
+  - K1 (high): S2 lowers total processing time by >= 40% vs baseline on all three sequences.
+  - K2 (medium): S2 makes the KITTI % worse beyond noise on KITTI 00 and 05.
+  - K3 (low): S2 leaves NCLT 2012-04-29 ATE within noise.
+  - K4 (medium): C20 lowers NCLT 2012-04-29 mean per-scan time by >= 25% (beyond noise) and changes KITTI 00 and 05
+    mean per-scan time by less than 10%.
+  - K5 (low): C20 leaves NCLT 2012-04-29 ATE and KITTI % within noise.
+  - K6 (low): with S2, the share of scans over the doubled period is under 1% on KITTI and under 5% on NCLT.
+- A motion-prior configuration (P) is added only if experiment V shows a prior lowers the iterations, by an amendment
+  registered before its runs.
+- Est. 3.7 h of laptop time at P2, after V ends. Analysis: scripts/tradeoff_analyse.py.
+
+## 2026-12-28: V and K, implementation log (nothing judged)
+- The laptop slept overnight (2026-12-27 evening to 2026-12-28 ~13:00) although the runs were under systemd-inhibit
+  (logind ignores inhibitors for the lid switch by default). The ten V runs were paused, not lost: at 13:12 the 2012-04-29
+  runs were at 72-80% and the 2012-08-04 runs at 54-61%. Counts do not depend on timing, so V is unaffected.
+- Yassine pinned the clock (2.6 GHz, turbo off, governor performance on CPUs 2,4,6,8) and asked to start the runs
+  (2026-12-28 13:12). To let K run on an otherwise idle machine without waiting ~1 h more, the four V 2012-08-04 runs
+  were paused with SIGSTOP at 13:13 and are resumed with SIGCONT after K ends (results/prior/V_resume.out); the
+  2012-04-29 V runs finish first. run_tradeoff.sh's idle check now ignores stopped processes (pgrep -r R,S,D).
+- Desktop load at K start: Firefox at about two cores; logged per run in each .sysstate (loadavg). Gate K0 checks
+  that per-scan timing still matches T's within 5%.
+
+## 2026-12-28: experiment V-th (does the wide adaptive threshold drive NCLT's iterations?), fixed BEFORE the V-th runs
+- Seen before writing this (V runs done so far; V verdicts wait for 2012-08-04): on NCLT 2012-04-29 the oracle guess
+  cuts median iterations only 46 -> 41 (sigma 4.85 -> 3.31 m), odometry 41, gyro 40 (sigma 2.61 m); on KITTI 00
+  16 -> 14. Even with the true motion as the guess, ICP's result differs from it by 0.025 rad (median) on NCLT
+  against 0.001 rad on KITTI. KISS-ICP's sigma is a running RMS over the whole run, so it is nearly constant within a
+  run (3-5 m for 93% of NCLT scans); per scan, iterations follow the deviation (Spearman 0.48), not sigma (-0.03).
+- Test: KISS-ICP odometry only, counters build, adaptive threshold replaced by a fixed one of 0.5 m (KITTI's adaptive
+  sigma is 0.35-0.50 m), on NCLT 2012-04-29 with the cv and the imu guess, and on KITTI 00 with cv (control).
+  scripts/run_prior_th.sh (starts after experiment K ends; 3 runs in parallel, 2 threads each). Same counters as V.
+- Predictions (confidence):
+  - VT1 (low): with the 0.5 m threshold, NCLT 2012-04-29 median iterations fall by >= 30% vs the adaptive cv run (46).
+  - VT2 (medium): KITTI 00 with the 0.5 m threshold: median iterations within +-15% of the adaptive cv run (16).
+- Acceptance: VT1 met -> "the width of the adaptive threshold drives NCLT's extra iterations"; not met -> "neither a
+  better guess nor a KITTI-like threshold removes NCLT's extra iterations; the cause stays open". Odometry-only ATE is
+  reported descriptively (a fixed threshold is not proposed as a fix).
+- Clarification (2026-12-28 ~15:20, before any V-th run; K still running): VT1 is judged on the cv run with the fixed
+  threshold, where only the threshold differs from the adaptive cv run; the imu run with the fixed threshold is
+  descriptive. Also descriptive: the share of the 2012-04-29 vs KITTI 00 iteration gap (adaptive cv) that the fixed
+  threshold removes, as V reports for the oracle guess. Analysis: scripts/prior_th_analyse.py.
+
+## 2026-12-28: experiment K run and verdicts -> K0, K1, K3, K4, K6 MET; K2, K5 NOT MET
+- Runs: all 21 (K0, two stage-timed default runs, 18 knob runs) on 2026-12-28 13:33-16:36, one at a time, P2 (CPUs 4,6,
+  2 threads), 2.6 GHz pin, turbo off, AC; no failure. Load average at each run start 1.6-3.1 (Firefox at about two
+  cores); the first three runs started while the 15-min load average was still decaying from the paused V runs (5-10).
+  Files: results/tradeoff/K_verdicts.txt, K_summary.csv, per-scan *.jsonl, *.stages.jsonl, *.sysstate, *.time.
+- Gate K0 MET: KITTI 05 median 37.43 vs 37.75 ms (T_I_P2_05 mean), p99 97.27 vs 98.33 ms.
+- Ranges over 3 runs (baseline D = T_I_P2 r1-r3): total s | mean ms | p99 ms | share over the period of the processed
+  stream | ATE m | KITTI % | closures
+  - KITTI 00: D 181.2-187.4 | 39.9-41.3 | 90.8-101.2 | 0.88-1.04% | 0.907-0.932 | 0.573-0.577 | 7;
+    S2 95.4-96.3 | 42.0-42.4 | 165-168 | 0.62% | 1.166 | 0.651 | 6; C20 175.9-177.5 | 38.7-39.1 | 71.9-72.2 | 0.70% |
+    0.880-0.904 | 0.570-0.572 | 6.
+  - KITTI 05: D 115.3-118.9 | 41.8-43.1 | 96.4-100.1 | 0.91-1.01% | 0.661 | 0.517 | 5; S2 59.5-60.1 | 43.1-43.5 |
+    153-164 | 0.65% | 0.597 | 0.456 | 5; C20 112.4-112.8 | 40.7-40.9 | 81.0-82.2 | 0.69-0.72% | 0.641-0.642 | 0.504 | 5.
+  - NCLT 2012-04-29: D 2357-2368 | 181.8-182.7 | 560-567 | 32.6-33.1% | 2.18-12.12 | 1.425-1.723 | 3;
+    S2 960-969 | 148.1-149.5 | 447-456 | 1.71-1.87% (over 400 ms) | 1.27-3.52 | 1.422-1.611 | 3;
+    C20 1139-1156 | 87.9-89.2 | 182-194 | 0.41-0.77% | 20.0-24.6 | 5.77-6.83 | 1-2.
+- K1 MET: S2 total time -48% (00), -49% (05), -59% (2012-04-29), ranges disjoint.
+- K2 NOT MET: S2 makes the KITTI % worse on 00 (0.573-0.577 -> 0.651) but better on 05 (0.517 -> 0.456).
+- K3 MET: S2 NCLT ATE 1.27-3.52 m overlaps the baseline 2.18-12.12 m. Weak: the baseline spread is wide.
+- K4 MET: C20 NCLT mean per-scan time -51% (182 -> 88 ms, disjoint); KITTI 00 and 05 mean -4% (under 10%; also
+  under the 5% rule, so no counted timing difference on KITTI).
+- K5 NOT MET: C20 NCLT ATE 20.0-24.6 m (baseline 2.18-12.12) and KITTI % 5.77-6.83 (baseline 1.425-1.723), about 4x
+  worse, closures 1-2 instead of 3.
+- K6 MET: S2 share of scans over the doubled period 0.62% (00), 0.65% (05), 1.71-1.87% (2012-04-29).
+- Reading (descriptive, no acceptance sentence was registered for K): skipping every second scan halves the total
+  compute everywhere; on KITTI the per-scan cost does not fall (mean +2 to +4%, p99 +60 to +74%, since each scan
+  carries twice the motion) but the doubled period absorbs it; accuracy changes are mixed on KITTI and within NCLT's
+  wide noise. Capping ICP at 20 iterations is nearly free on KITTI (p99 -17 to -25%, accuracy unchanged) but on NCLT
+  it buys real time (0.4-0.8% over 200 ms instead of 33%) at a ~4x loss in KITTI %: NCLT's extra iterations do
+  needed work.
+- Stage timings (descriptive; share of the summed per-scan total, median ms), stage-timed default runs r1:
+  - KITTI 00: ICP 67.2% (24.5), voxelize 10.0% (4.1), preprocess 2.1% (0.8), odometry map update 3.5% (1.4),
+    SLAM mapping 13.1% (5.3), node/closure bursts 4.1%; per-scan median 36.3 ms.
+  - KITTI 05 (K0): ICP 66.9% (25.2), voxelize 10.1% (4.2), preprocess 2.0% (0.8), update 3.7% (1.5), SLAM mapping
+    13.4% (5.5), bursts 4.0%; median 37.4 ms.
+  - NCLT 2012-04-29: ICP 94.6% (144.8), voxelize 1.2% (2.1), preprocess 0.3% (0.5), update 1.1% (2.0), SLAM mapping
+    2.1% (3.7), bursts 0.8%; median 153.2 ms. Every stage other than ICP is cheaper on NCLT.
+  The stage table was extended after seeing the r1 stage data with the rest of each scan (SLAM mapping, bursts) from
+  the timing records of the same scans; descriptive only.
+- Motion-prior configuration P: not run. Decided before K started (2026-12-28 ~13:30), logged now: V on 2012-04-29
+  showed the oracle guess cuts median iterations only 46 -> 41 (-11%) and the gyro guess 46 -> 40 (-13%), so the
+  expected time saving is far below the two knobs tested; no amendment was registered.

@@ -18,4 +18,6 @@ echo "scikit-build-core==0.12.2" > "$SRC/build-constraints.txt"
 uv pip install --python $PY --no-deps --reinstall --no-cache --build-constraint "$SRC/build-constraints.txt" "$SRC/kiss-icp-hessian/python"
 SITE=$($PY -c "import kiss_slam, os; print(os.path.dirname(kiss_slam.__file__))")
 cp "$REPO"/third_party/kiss_slam_hessian/{slam.py,pipeline.py,hessian_info.py} "$SITE/"
+# experiment K stage timers (KS_STAGES, off unless set; DECISIONS 2026-12-27)
+cp "$REPO"/third_party/kiss_icp_hessian/kiss_icp.py "$($PY -c "import kiss_icp, os; print(os.path.dirname(kiss_icp.__file__))")/kiss_icp.py"
 echo "built: $($PY -c 'import kiss_icp, kiss_slam; print(kiss_icp.__file__, kiss_slam.__file__)')"
