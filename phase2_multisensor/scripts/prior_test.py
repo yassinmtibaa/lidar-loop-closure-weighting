@@ -69,6 +69,8 @@ def rel(a, b):
     d[:3, :3] = u @ np.diag([1.0, 1.0, np.linalg.det(u @ vt)]) @ vt
     return d
 cfg = load_config(None); cfg.registration.max_num_threads = int(os.environ.get("KS_THREADS", 4))
+if os.environ.get("KS_FIXED_TH"):  # experiment V-th: fixed correspondence threshold / kernel (m) instead of adaptive
+    cfg.adaptive_threshold.fixed_threshold = float(os.environ["KS_FIXED_TH"])
 odo = KissICP(config=cfg)
 poses = np.zeros((n, 4, 4))
 for k in tqdm(range(n), mininterval=10):

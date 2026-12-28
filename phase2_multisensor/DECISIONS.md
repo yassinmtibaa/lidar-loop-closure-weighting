@@ -1357,3 +1357,19 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   2012-04-29 V runs finish first. run_tradeoff.sh's idle check now ignores stopped processes (pgrep -r R,S,D).
 - Desktop load at K start: Firefox at about two cores; logged per run in each .sysstate (loadavg). Gate K0 checks
   that per-scan timing still matches T's within 5%.
+
+## 2026-12-28: experiment V-th (does the wide adaptive threshold drive NCLT's iterations?), fixed BEFORE the V-th runs
+- Seen before writing this (V runs done so far; V verdicts wait for 2012-08-04): on NCLT 2012-04-29 the oracle guess
+  cuts median iterations only 46 -> 41 (sigma 4.85 -> 3.31 m), odometry 41, gyro 40 (sigma 2.61 m); on KITTI 00
+  16 -> 14. Even with the true motion as the guess, ICP's result differs from it by 0.025 rad (median) on NCLT
+  against 0.001 rad on KITTI. KISS-ICP's sigma is a running RMS over the whole run, so it is nearly constant within a
+  run (3-5 m for 93% of NCLT scans); per scan, iterations follow the deviation (Spearman 0.48), not sigma (-0.03).
+- Test: KISS-ICP odometry only, counters build, adaptive threshold replaced by a fixed one of 0.5 m (KITTI's adaptive
+  sigma is 0.35-0.50 m), on NCLT 2012-04-29 with the cv and the imu guess, and on KITTI 00 with cv (control).
+  scripts/run_prior_th.sh (starts after experiment K ends; 3 runs in parallel, 2 threads each). Same counters as V.
+- Predictions (confidence):
+  - VT1 (low): with the 0.5 m threshold, NCLT 2012-04-29 median iterations fall by >= 30% vs the adaptive cv run (46).
+  - VT2 (medium): KITTI 00 with the 0.5 m threshold: median iterations within +-15% of the adaptive cv run (16).
+- Acceptance: VT1 met -> "the width of the adaptive threshold drives NCLT's extra iterations"; not met -> "neither a
+  better guess nor a KITTI-like threshold removes NCLT's extra iterations; the cause stays open". Odometry-only ATE is
+  reported descriptively (a fixed threshold is not proposed as a fix).
