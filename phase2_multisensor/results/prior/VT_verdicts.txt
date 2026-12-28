@@ -1,0 +1,16 @@
+medians over all scans: scans | sigma (m) | iterations (median / p90 / max) | rotation deviation (rad) | translation deviation (m) | final correspondences | neighbour points (1e6) | odometry-only ATE (m)
+2012-04-29 cv adaptive: 12962 | 4.85 | 46 / 77 / 228 | 0.0376 | 0.202 | 2243 | 24.48 | 4.61
+2012-04-29 cv fixed 0.5: 12962 | 0.50 | 58 / 105 / 392 | 0.0376 | 0.199 | 2242 | 30.46 | 4.05
+2012-04-29 imu adaptive: 12962 | 2.61 | 40 / 68 / 265 | 0.0196 | 0.113 | 2243 | 21.10 | 1.33
+2012-04-29 imu fixed 0.5: 12962 | 0.50 | 46 / 83 / 388 | 0.0194 | 0.111 | 2242 | 24.12 | 1.14
+00 cv adaptive: 4541 | 0.50 | 16 / 24 / 48 | 0.0032 | 0.034 | 1483 | 3.43 | 3.50
+00 cv fixed 0.5: 4541 | 0.50 | 16 / 24 / 55 | 0.0032 | 0.033 | 1483 | 3.45 | 3.40
+2012-04-29 cv: iterations adaptive 46 -> fixed 0.5 m 58 (+26%)
+2012-04-29 imu: iterations adaptive 40 -> fixed 0.5 m 46 (+15%)
+00 cv: iterations adaptive 16 -> fixed 0.5 m 16 (+0%)
+share of the 2012-04-29 - KITTI 00 iteration gap (adaptive cv, 30 iterations) removed by the fixed threshold with the cv guess: -40%
+share of the 2012-04-29 - KITTI 00 iteration gap (adaptive cv, 30 iterations) removed by the fixed threshold with the imu guess: 0%
+VT1 NOT MET
+VT2 MET
+Acceptance: neither a better guess nor a KITTI-like threshold removes NCLT's extra iterations; the cause stays open
+ATE is descriptive (rigid alignment, odometry only); a fixed threshold is not proposed as a fix.
