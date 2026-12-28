@@ -1,0 +1,24 @@
+medians: scans | sigma (m) | iterations | rotation deviation (rad) | translation deviation (m) | neighbour points (1e6)
+2012-04-29 cv: 12962 | 4.85 | 46 | 0.0376 | 0.202 | 24.48
+2012-04-29 oracle: 12962 | 3.31 | 41 | 0.0250 | 0.115 | 21.62
+2012-04-29 odom: 12962 | 3.34 | 41 | 0.0253 | 0.115 | 21.72
+2012-04-29 imu: 12962 | 2.61 | 40 | 0.0196 | 0.113 | 21.10
+2012-08-04 cv: 24014 | 4.29 | 36 | 0.0313 | 0.167 | 14.57
+2012-08-04 oracle: 24014 | 3.09 | 33 | 0.0239 | 0.098 | 13.57
+2012-08-04 odom: 24014 | 3.11 | 33 | 0.0241 | 0.098 | 13.55
+2012-08-04 imu: 24014 | 2.53 | 32 | 0.0199 | 0.098 | 13.18
+00 cv: 4541 | 0.50 | 16 | 0.0032 | 0.034 | 3.43
+00 oracle: 4541 | 0.32 | 14 | 0.0010 | 0.021 | 2.90
+2012-04-29: iterations cv 46 -> oracle 41 (-11%), sigma 4.85 -> 3.31 m (-32%); share of the gap to KITTI 00 (cv) removed by the oracle: 17%
+2012-08-04: iterations cv 36 -> oracle 33 (-8%), sigma 4.29 -> 3.09 m (-28%); share of the gap to KITTI 00 (cv) removed by the oracle: 15%
+KITTI 00: iterations cv 16 -> oracle 14; sigma 0.50 -> 0.32 m
+V1 NOT MET
+V2 NOT MET
+V3 MET
+V4 MET
+V5 MET
+Acceptance: a better guess does not remove most of the extra iterations; the post-hoc link from the guess to the iterations is not supported, and what drives the iterations stays open
+Odometry-only ATE (m, rigid alignment, descriptive; oracle not a fair accuracy number):
+  2012-04-29: cv 4.61 odom 1.42 imu 1.33
+  2012-08-04: cv 30.89 odom 18.68 imu 14.83
+  00: cv 3.50
