@@ -12,7 +12,7 @@ ROOT=$PWD; OUT=$ROOT/results/tradeoff; mkdir -p "$OUT"
 pinned() { for c in 4 6; do d=/sys/devices/system/cpu/cpu$c/cpufreq
   [ "$(cat $d/scaling_min_freq)" = 2600000 ] && [ "$(cat $d/scaling_max_freq)" = 2600000 ] || return 1; done
   [ "$(cat /sys/devices/system/cpu/intel_pstate/no_turbo)" = 1 ]; }
-ready() { [ "$(cat /sys/class/power_supply/A*/online)" = 1 ] && pinned && ! pgrep -f "prior_test.py|rate_test.py|run_counters.sh" >/dev/null; }
+ready() { [ "$(cat /sys/class/power_supply/A*/online)" = 1 ] && pinned && ! pgrep -r R,S,D -f "prior_test.py|rate_test.py|run_counters.sh" >/dev/null; }  # stopped (SIGSTOP) processes do not block
 one() {
   local name=$1 dl=$2 seq=$3 cfgk=$4 stages=${5:-}
   [ -s "$OUT/$name.time" ] && { echo "skip $name"; return 0; }

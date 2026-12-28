@@ -1346,3 +1346,14 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - A motion-prior configuration (P) is added only if experiment V shows a prior lowers the iterations, by an amendment
   registered before its runs.
 - Est. 3.7 h of laptop time at P2, after V ends. Analysis: scripts/tradeoff_analyse.py.
+
+## 2026-12-28: V and K, implementation log (nothing judged)
+- The laptop slept overnight (2026-12-27 evening to 2026-12-28 ~13:00) although the runs were under systemd-inhibit
+  (logind ignores inhibitors for the lid switch by default). The ten V runs were paused, not lost: at 13:12 the 2012-04-29
+  runs were at 72-80% and the 2012-08-04 runs at 54-61%. Counts do not depend on timing, so V is unaffected.
+- Yassine pinned the clock (2.6 GHz, turbo off, governor performance on CPUs 2,4,6,8) and asked to start the runs
+  (2026-12-28 13:12). To let K run on an otherwise idle machine without waiting ~1 h more, the four V 2012-08-04 runs
+  were paused with SIGSTOP at 13:13 and are resumed with SIGCONT after K ends (results/prior/V_resume.out); the
+  2012-04-29 V runs finish first. run_tradeoff.sh's idle check now ignores stopped processes (pgrep -r R,S,D).
+- Desktop load at K start: Firefox at about two cores; logged per run in each .sysstate (loadavg). Gate K0 checks
+  that per-scan timing still matches T's within 5%.
