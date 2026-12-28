@@ -456,7 +456,13 @@ better guess removes only 15--17\% of the gap. Wheel odometry matches the true m
 gyro narrows the threshold further (met). By the registered rule, a better guess does not remove most of the extra
 iterations, the post-hoc link from the guess to the iterations is not supported, and what drives the iterations
 remains open. A better guess does help accuracy (descriptive, not judged): odometry-only ATE falls from 4.61 to
-1.33--1.42\,m on 2012-04-29 and from 30.9 to 14.8--18.7\,m on 2012-08-04.
+1.33--1.42\,m on 2012-04-29 and from 30.9 to 14.8--18.7\,m on 2012-08-04. A last registered test replaced the
+adaptive threshold with a fixed 0.5\,m, KITTI's value (Experiment~V-th). KITTI 00 was unchanged (16 iterations;
+met), but on NCLT 2012-04-29, the one session tested, the iterations rose by 26\% (46 to 58) instead of falling by the predicted 30\% (not met). In
+these tests neither a better guess nor a KITTI-like threshold removed NCLT's extra iterations, so their cause stays
+open; what is
+established is that NCLT needs two to three times the iterations of KITTI, on a denser local map, and that these
+iterations are needed for its accuracy (Section~\ref{sec:knobs}).
 
 \section{Run-time cost of the weightings}\label{sec:cost}
 
@@ -711,8 +717,8 @@ budget. Going from two to four cores lowers latency 1.4--1.8 times and turns KIT
 isolated misses, nearly all at local-map boundaries, but leaves 1.0--6.5\% of NCLT scans over its 200\,ms period. Because burst
 latency scales poorly with cores, extra cores do not remove the burst misses; moving closure detection off the critical path would, at the
 price of delayed closures. On data like NCLT with two cores, where the load reaches 0.91 of the period and misses come in
-runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, a better motion prior from wheel odometry or a gyro improves odometry accuracy two- to threefold but removes
-only a small share of the extra ICP iterations (Section~\ref{sec:timing}), so it is a remedy for accuracy, not for
+runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, a better motion prior from wheel odometry or a gyro lowers odometry-only ATE (from 4.61 to 1.33--1.42\,m and
+from 30.9 to 14.8--18.7\,m on the two sessions tested) but removes only a small share of the extra ICP iterations (Section~\ref{sec:timing}), so it is a remedy for accuracy, not for
 computation. Skipping scans or lowering the registration cost per scan trades accuracy for timeliness, and
 that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces.
 Section~\ref{sec:knobs} measured two such settings. Skipping every second scan halves the computation on both
@@ -741,7 +747,8 @@ stream has a 200\,ms period; the NCLT deadline numbers were recomputed after the
 NCLT stream; a pipeline reading every 10\,Hz revolution would face a 100\,ms period with half the motion between
 scans, which we did not measure. The cause of NCLT's higher registration cost is only partly established: the registered workload
 predictions explain its direction but not its size, a direct test found that a better motion guess removes
-only 15--17\% of the extra iterations, so what drives them is open, and the test that attributes the poor guess mainly to the platform's motion rather than the 5\,Hz stream is indirect
+only 15--17\% of the extra iterations and a KITTI-like fixed threshold adds to them, so what drives them
+is open, and the test that attributes the poor guess mainly to the platform's motion rather than the 5\,Hz stream is indirect
 (no 10\,Hz NCLT lidar run; smoothed ground truth) and had one of its three predictions fail. The compute settings of Section~\ref{sec:knobs} were tested on tuning data only, on one
 NCLT session whose default ATE varies widely between runs, and a motion prior was tested for its effect on iterations and accuracy, not timed as a third setting. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
 sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its

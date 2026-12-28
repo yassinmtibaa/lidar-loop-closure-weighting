@@ -1489,3 +1489,8 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   neighbour points per query (C); ICP is 95% of NCLT scan time against 67% on KITTI (K stages); capping iterations
   makes NCLT real time at ~4x drift (K); a better prior improves odometry accuracy 2-3x but not the iterations (V).
   What drives the extra iterations is open.
+
+## 2026-12-28: paper final revision with V and V-th
+- "Why NCLT is slower": V (V1, V2 not met) and V-th (VT1 not met, one session) reported; the chain "poor guess ->
+  wide threshold -> more iterations" is no longer stated as a reason; cause of the extra iterations left open.
+  Discussion: motion prior = accuracy remedy (ATEs quoted), not computation. Limitations updated. No PENDING.
