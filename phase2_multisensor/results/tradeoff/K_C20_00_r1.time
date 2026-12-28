@@ -1,0 +1,23 @@
+	Command being timed: "taskset -c 4,6 .venv-hessian/bin/kiss_slam_pipeline --dataloader kitti --sequence 00 /home/yassine/lidar_loop/.claude/worktrees/silly-bose-d05a43/phase2_multisensor/../data/kitti/dataset --config /tmp/tradeoff_K_C20_00_r1_G6kN.yaml"
+	User time (seconds): 324.47
+	System time (seconds): 5.04
+	Percent of CPU this job got: 153%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 3:35.03
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1270364
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 375683
+	Voluntary context switches: 40372
+	Involuntary context switches: 6587
+	Swaps: 0
+	File system inputs: 11045176
+	File system outputs: 70512
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

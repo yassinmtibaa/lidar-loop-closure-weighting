@@ -1,0 +1,10 @@
+2026-12-28T14:45:52+01:00
+name=K_C20_2012-04-29_r1 dl=nclt seq=2012-04-29 cfg=C20 cpus=4,6 threads=2
+cpu4 governor=performance cur_khz=2417182 min_khz=2600000 max_khz=2600000
+cpu6 governor=performance cur_khz=2600000 min_khz=2600000 max_khz=2600000
+no_turbo=1
+loadavg=1.98 2.02 2.03 1/2335 265670
+KISS_ICP_HESSIAN=0
+KS_TIMING=/home/yassine/lidar_loop/.claude/worktrees/silly-bose-d05a43/phase2_multisensor/results/tradeoff/K_C20_2012-04-29_r1.jsonl
+        max_num_iterations: 20
+        max_num_threads: 2

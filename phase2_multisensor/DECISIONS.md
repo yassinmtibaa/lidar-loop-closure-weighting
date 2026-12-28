@@ -1377,3 +1377,46 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
   threshold, where only the threshold differs from the adaptive cv run; the imu run with the fixed threshold is
   descriptive. Also descriptive: the share of the 2012-04-29 vs KITTI 00 iteration gap (adaptive cv) that the fixed
   threshold removes, as V reports for the oracle guess. Analysis: scripts/prior_th_analyse.py.
+
+## 2026-12-28: experiment K run and verdicts -> K0, K1, K3, K4, K6 MET; K2, K5 NOT MET
+- Runs: all 21 (K0, two stage-timed default runs, 18 knob runs) on 2026-12-28 13:33-16:36, one at a time, P2 (CPUs 4,6,
+  2 threads), 2.6 GHz pin, turbo off, AC; no failure. Load average at each run start 1.6-3.1 (Firefox at about two
+  cores); the first three runs started while the 15-min load average was still decaying from the paused V runs (5-10).
+  Files: results/tradeoff/K_verdicts.txt, K_summary.csv, per-scan *.jsonl, *.stages.jsonl, *.sysstate, *.time.
+- Gate K0 MET: KITTI 05 median 37.43 vs 37.75 ms (T_I_P2_05 mean), p99 97.27 vs 98.33 ms.
+- Ranges over 3 runs (baseline D = T_I_P2 r1-r3): total s | mean ms | p99 ms | share over the period of the processed
+  stream | ATE m | KITTI % | closures
+  - KITTI 00: D 181.2-187.4 | 39.9-41.3 | 90.8-101.2 | 0.88-1.04% | 0.907-0.932 | 0.573-0.577 | 7;
+    S2 95.4-96.3 | 42.0-42.4 | 165-168 | 0.62% | 1.166 | 0.651 | 6; C20 175.9-177.5 | 38.7-39.1 | 71.9-72.2 | 0.70% |
+    0.880-0.904 | 0.570-0.572 | 6.
+  - KITTI 05: D 115.3-118.9 | 41.8-43.1 | 96.4-100.1 | 0.91-1.01% | 0.661 | 0.517 | 5; S2 59.5-60.1 | 43.1-43.5 |
+    153-164 | 0.65% | 0.597 | 0.456 | 5; C20 112.4-112.8 | 40.7-40.9 | 81.0-82.2 | 0.69-0.72% | 0.641-0.642 | 0.504 | 5.
+  - NCLT 2012-04-29: D 2357-2368 | 181.8-182.7 | 560-567 | 32.6-33.1% | 2.18-12.12 | 1.425-1.723 | 3;
+    S2 960-969 | 148.1-149.5 | 447-456 | 1.71-1.87% (over 400 ms) | 1.27-3.52 | 1.422-1.611 | 3;
+    C20 1139-1156 | 87.9-89.2 | 182-194 | 0.41-0.77% | 20.0-24.6 | 5.77-6.83 | 1-2.
+- K1 MET: S2 total time -48% (00), -49% (05), -59% (2012-04-29), ranges disjoint.
+- K2 NOT MET: S2 makes the KITTI % worse on 00 (0.573-0.577 -> 0.651) but better on 05 (0.517 -> 0.456).
+- K3 MET: S2 NCLT ATE 1.27-3.52 m overlaps the baseline 2.18-12.12 m. Weak: the baseline spread is wide.
+- K4 MET: C20 NCLT mean per-scan time -51% (182 -> 88 ms, disjoint); KITTI 00 and 05 mean -4% (under 10%; also
+  under the 5% rule, so no counted timing difference on KITTI).
+- K5 NOT MET: C20 NCLT ATE 20.0-24.6 m (baseline 2.18-12.12) and KITTI % 5.77-6.83 (baseline 1.425-1.723), about 4x
+  worse, closures 1-2 instead of 3.
+- K6 MET: S2 share of scans over the doubled period 0.62% (00), 0.65% (05), 1.71-1.87% (2012-04-29).
+- Reading (descriptive, no acceptance sentence was registered for K): skipping every second scan halves the total
+  compute everywhere; on KITTI the per-scan cost does not fall (mean +2 to +4%, p99 +60 to +74%, since each scan
+  carries twice the motion) but the doubled period absorbs it; accuracy changes are mixed on KITTI and within NCLT's
+  wide noise. Capping ICP at 20 iterations is nearly free on KITTI (p99 -17 to -25%, accuracy unchanged) but on NCLT
+  it buys real time (0.4-0.8% over 200 ms instead of 33%) at a ~4x loss in KITTI %: NCLT's extra iterations do
+  needed work.
+- Stage timings (descriptive; share of the summed per-scan total, median ms), stage-timed default runs r1:
+  - KITTI 00: ICP 67.2% (24.5), voxelize 10.0% (4.1), preprocess 2.1% (0.8), odometry map update 3.5% (1.4),
+    SLAM mapping 13.1% (5.3), node/closure bursts 4.1%; per-scan median 36.3 ms.
+  - KITTI 05 (K0): ICP 66.9% (25.2), voxelize 10.1% (4.2), preprocess 2.0% (0.8), update 3.7% (1.5), SLAM mapping
+    13.4% (5.5), bursts 4.0%; median 37.4 ms.
+  - NCLT 2012-04-29: ICP 94.6% (144.8), voxelize 1.2% (2.1), preprocess 0.3% (0.5), update 1.1% (2.0), SLAM mapping
+    2.1% (3.7), bursts 0.8%; median 153.2 ms. Every stage other than ICP is cheaper on NCLT.
+  The stage table was extended after seeing the r1 stage data with the rest of each scan (SLAM mapping, bursts) from
+  the timing records of the same scans; descriptive only.
+- Motion-prior configuration P: not run. Decided before K started (2026-12-28 ~13:30), logged now: V on 2012-04-29
+  showed the oracle guess cuts median iterations only 46 -> 41 (-11%) and the gyro guess 46 -> 40 (-13%), so the
+  expected time saving is far below the two knobs tested; no amendment was registered.
