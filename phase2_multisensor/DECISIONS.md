@@ -1441,3 +1441,27 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - New Section "Trading accuracy for time" (H6 = K1-K6; table of D/S2/C20), stage timings added to "Where the time
   goes", abstract (147 words), RQ, contributions, discussion resource axis, verdict table, limitations, conclusion.
   The motion-prior sentence in the discussion and the "Why NCLT is slower" wording wait for V / V-th.
+## 2026-12-28: experiment V verdicts -> V3, V4, V5 MET; V1, V2 NOT MET; "a better guess does not remove most of the extra iterations"
+- Runs: all ten complete (KITTI 00 cv / oracle on 2026-12-27; NCLT 2012-04-29 four modes by 13:34 on 2026-12-28;
+  NCLT 2012-08-04 four modes paused by SIGSTOP during K, resumed 16:37, done 17:06). Scan counts: 4541 / 12962 / 24014.
+  Files: results/prior/V_verdicts.txt, V_<seq>_<mode>.jsonl (counters) and .npz (poses, ground truth), V_driver.out.
+- Medians (sigma m | iterations | rotation deviation rad | translation deviation m | neighbour points 1e6):
+  - 2012-04-29: cv 4.85 | 46 | 0.0376 | 0.202 | 24.5; oracle 3.31 | 41 | 0.0250 | 0.115 | 21.6;
+    odom 3.34 | 41 | 0.0253 | 0.115 | 21.7; imu 2.61 | 40 | 0.0196 | 0.113 | 21.1.
+  - 2012-08-04: cv 4.29 | 36 | 0.0313 | 0.167 | 14.6; oracle 3.09 | 33 | 0.0239 | 0.098 | 13.6;
+    odom 3.11 | 33 | 0.0241 | 0.098 | 13.6; imu 2.53 | 32 | 0.0199 | 0.098 | 13.2.
+  - KITTI 00: cv 0.50 | 16 | 0.0032 | 0.034 | 3.4; oracle 0.32 | 14 | 0.0010 | 0.021 | 2.9.
+- V1 NOT MET: the oracle guess lowers NCLT iterations by 11% (46 -> 41) and 8% (36 -> 33), not >= 30%.
+- V2 NOT MET: the oracle guess lowers NCLT sigma by 32% (2012-04-29) but 28% (2012-08-04); needed >= 30% on both.
+- V3 MET: with the oracle guess NCLT still needs 41 / 33 iterations against KITTI 00's 14.
+- V4 MET: odom gives the same median iterations as oracle on both sessions (41, 33).
+- V5 MET: imu gives lower sigma than odom on both sessions (2.61 vs 3.34, 2.53 vs 3.11 m).
+- Acceptance (V1 not met): "a better guess does not remove most of the extra iterations; the post-hoc link from the
+  guess to the iterations is not supported, and what drives the iterations stays open". The oracle removes 17%
+  (2012-04-29) and 15% (2012-08-04) of the NCLT - KITTI 00 iteration gap (cv).
+- Descriptive (not judged): odometry-only ATE (rigid alignment) cv / odom / imu: 2012-04-29 4.61 / 1.42 / 1.33 m;
+  2012-08-04 30.89 / 18.68 / 14.83 m; KITTI 00 cv 3.50 m. A better guess improves odometry accuracy 2-3x on NCLT
+  although it barely changes the iterations: an IMU or wheel-odometry prior helps accuracy, not computation.
+- Consequence for the paper: the sentence that the poor constant-velocity guess explains NCLT's extra iterations has
+  to go or be weakened to "is associated with" (post hoc), and the remedy "a better motion prior lowers the cost" is
+  not supported; the remedy is supported for accuracy only.
