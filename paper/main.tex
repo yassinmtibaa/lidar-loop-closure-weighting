@@ -430,7 +430,8 @@ search work is 4.1--6.8 times KITTI's, but registration time only 2.4--3.9 times
 rule, the counts explain the direction of the slowdown and the ordering of scans, not its full size. After the
 verdicts we looked further (post hoc, not registered). KISS-ICP's constant-velocity guess is about ten times worse in
 rotation on NCLT (median error 0.031--0.038\,rad against 0.002--0.003\,rad), which widens its adaptive
-correspondence threshold from 0.35--0.50\,m to 4.3--4.8\,m and is a plausible reason for the extra iterations; and a
+correspondence threshold from 0.35--0.50\,m to 4.3--4.8\,m and looked like a plausible reason for the extra
+iterations; and a
 cost model with an added term for voxel hash lookups, chosen after the main prediction failed, predicts NCLT's mean
 registration time within 1--6\%. These observations suggest a mechanism but do not test it.
 
@@ -443,8 +444,19 @@ truth at the sensor's full 0.1\,s spacing, the constant-velocity rotation error 
 (4.85 to 6.30\,m) while the iterations fell (46 to 42), where both were predicted to rise (not met). By the
 registered rule, the poor guess comes mainly from the platform's motion, and the 5\,Hz rate adds to it: halving the
 rate multiplies the ground-truth guess error by 2.6--2.9 on both datasets. Both ground truths are smoothed SLAM
-solutions, the 10\,Hz comparison rests on ground truth alone, and the link from guess error to iterations remains
-post hoc; the failed prediction at 2.5\,Hz shows that it is not a simple one.
+solutions, and the 10\,Hz comparison rests on ground truth alone.
+
+Whether the poor guess actually causes the extra iterations was then tested by intervention, again with predictions
+registered before the runs (Experiment~V): KISS-ICP odometry was rerun on NCLT 2012-04-29 and 2012-08-04 with the
+constant-velocity guess replaced by the true relative motion from the ground truth, by NCLT's wheel odometry, or by
+wheel odometry with gyro rotation. Even the true motion lowers the median iterations by only 11\% and 8\% (46 to 41,
+36 to 33), against a predicted 30\% (not met), and narrows the threshold by 32\% and 28\% (predicted at least 30\%
+on both; not met). With the true motion, NCLT still needs 41 and 33 iterations against 14 on KITTI 00 (met): the
+better guess removes only 15--17\% of the gap. Wheel odometry matches the true motion in iterations (met), and the
+gyro narrows the threshold further (met). By the registered rule, a better guess does not remove most of the extra
+iterations, the post-hoc link from the guess to the iterations is not supported, and what drives the iterations
+remains open. A better guess does help accuracy (descriptive, not judged): odometry-only ATE falls from 4.61 to
+1.33--1.42\,m on 2012-04-29 and from 30.9 to 14.8--18.7\,m on 2012-08-04.
 
 \section{Run-time cost of the weightings}\label{sec:cost}
 
@@ -699,9 +711,9 @@ budget. Going from two to four cores lowers latency 1.4--1.8 times and turns KIT
 isolated misses, nearly all at local-map boundaries, but leaves 1.0--6.5\% of NCLT scans over its 200\,ms period. Because burst
 latency scales poorly with cores, extra cores do not remove the burst misses; moving closure detection off the critical path would, at the
 price of delayed closures. On data like NCLT with two cores, where the load reaches 0.91 of the period and misses come in
-runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, the analysis points to the motion guess, which is poor mainly because of the platform's motion; a better
-motion prior, for example from an IMU, might lower the registration cost more than processing the full 10\,Hz stream
-would, but neither was tested. Skipping scans or lowering the registration cost per scan trades accuracy for timeliness, and
+runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, a better motion prior from wheel odometry or a gyro improves odometry accuracy two- to threefold but removes
+only a small share of the extra ICP iterations (Section~\ref{sec:timing}), so it is a remedy for accuracy, not for
+computation. Skipping scans or lowering the registration cost per scan trades accuracy for timeliness, and
 that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces.
 Section~\ref{sec:knobs} measured two such settings. Skipping every second scan halves the computation on both
 datasets and keeps nearly all scans within the doubled period, with small accuracy changes of either sign on KITTI.
@@ -728,10 +740,10 @@ the study was framed around accuracy, and they assumed a 100\,ms period on NCLT,
 stream has a 200\,ms period; the NCLT deadline numbers were recomputed after the verdicts. We processed the 5\,Hz
 NCLT stream; a pipeline reading every 10\,Hz revolution would face a 100\,ms period with half the motion between
 scans, which we did not measure. The cause of NCLT's higher registration cost is only partly established: the registered workload
-predictions explain its direction but not its size, the link from the motion guess to the extra iterations is post hoc,
-and the test that attributes the poor guess mainly to the platform's motion rather than the 5\,Hz stream is indirect
+predictions explain its direction but not its size, a direct test found that a better motion guess removes
+only 15--17\% of the extra iterations, so what drives them is open, and the test that attributes the poor guess mainly to the platform's motion rather than the 5\,Hz stream is indirect
 (no 10\,Hz NCLT lidar run; smoothed ground truth) and had one of its three predictions fail. The compute settings of Section~\ref{sec:knobs} were tested on tuning data only, on one
-NCLT session whose default ATE varies widely between runs, and a motion prior was not tested as a third setting. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
+NCLT session whose default ATE varies widely between runs, and a motion prior was tested for its effect on iterations and accuracy, not timed as a third setting. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
 sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its
 test criterion. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
 local-map factors, and their clamp bound far more often than predicted. KISS-SLAM is not fully repeatable, and three
