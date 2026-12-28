@@ -96,11 +96,20 @@ if os.path.exists(k0):
     bm, bp = np.mean([np.median(x) for x in base]), np.mean([np.percentile(x, 99) for x in base])
     ok = abs(np.median(t) / bm - 1) <= 0.05 and abs(np.percentile(t, 99) / bp - 1) <= 0.05
     P(f"K0 {'MET' if ok else 'NOT MET'}: median {np.median(t):.2f} vs {bm:.2f} ms, p99 {np.percentile(t, 99):.2f} vs {bp:.2f} ms")
-# stage timings (descriptive)
+# stage timings (descriptive). Odometry (register_frame) stages from KS_STAGES; the rest of the scan from the KS_TIMING
+# record of the same scan: slam_map = KISS-SLAM's per-scan mapping (downsample + voxel-grid integration), node_burst =
+# local-map split with closure search (only on some scans), odom_other = register_frame minus its four stages.
+P("stage timings (descriptive): share of the summed per-scan total | median ms | mean ms")
 for f in sorted(glob.glob(f"{KD}/*.stages.jsonl")):
-    st = [json.loads(l) for l in open(f)]
-    tot = {k: sum(r[k] for r in st) for k in st[0]}
-    s = sum(tot.values())
-    P(f"stages {os.path.basename(f)[:-13]}: " + " ".join(f"{k} {100 * v / s:.1f}%" for k, v in tot.items()) +
-      " | median ms " + " ".join(f"{k} {np.median([r[k] for r in st]) / 1e6:.2f}" for k in st[0]))
+    name = os.path.basename(f)[:-len(".stages.jsonl")]
+    st, sc = [json.loads(l) for l in open(f)], scans(f"{KD}/{name}.jsonl")
+    n = min(len(st), len(sc))
+    col = {k: np.array([r[k] for r in st[:n]], float) / 1e6 for k in st[0]}
+    col["odom_other"] = np.array([e["register_frame"] for e in sc[:n]], float) / 1e6 - sum(col[k] for k in st[0])
+    col["slam_map"] = np.array([e["rest"] for e in sc[:n]], float) / 1e6
+    col["node_burst"] = np.array([e["burst"] for e in sc[:n]], float) / 1e6
+    tot = np.array([e["total"] for e in sc[:n]], float) / 1e6
+    P(f"stages {name} ({n} scans, {len(st)} stage records, {len(sc)} timing records; total median {np.median(tot):.2f} ms, "
+      f"mean {tot.mean():.2f} ms): " + "; ".join(f"{k} {100 * v.sum() / tot.sum():.1f}% | {np.median(v):.2f} | {v.mean():.2f}"
+                                                 for k, v in col.items()))
 open(os.path.join(KD, "K_verdicts.txt"), "w").write("\n".join(out) + "\n")
