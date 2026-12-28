@@ -1373,3 +1373,7 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Acceptance: VT1 met -> "the width of the adaptive threshold drives NCLT's extra iterations"; not met -> "neither a
   better guess nor a KITTI-like threshold removes NCLT's extra iterations; the cause stays open". Odometry-only ATE is
   reported descriptively (a fixed threshold is not proposed as a fix).
+- Clarification (2026-12-28 ~15:20, before any V-th run; K still running): VT1 is judged on the cv run with the fixed
+  threshold, where only the threshold differs from the adaptive cv run; the imu run with the fixed threshold is
+  descriptive. Also descriptive: the share of the 2012-04-29 vs KITTI 00 iteration gap (adaptive cv) that the fixed
+  threshold removes, as V reports for the oracle guess. Analysis: scripts/prior_th_analyse.py.
