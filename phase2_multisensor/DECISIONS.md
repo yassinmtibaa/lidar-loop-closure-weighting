@@ -1445,3 +1445,27 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Consequence for the paper: the sentence that the poor constant-velocity guess explains NCLT's extra iterations has
   to go or be weakened to "is associated with" (post hoc), and the remedy "a better motion prior lowers the cost" is
   not supported; the remedy is supported for accuracy only.
+
+## 2026-12-28: experiment V-th verdicts -> VT2 MET; VT1 NOT MET; "neither a better guess nor a KITTI-like threshold removes NCLT's extra iterations; the cause stays open"
+- Runs: all three complete (KITTI 00 cv done 16:44; NCLT 2012-04-29 imu 17:40 and cv 17:51), started after K ended,
+  in parallel with the resumed V 2012-08-04 runs until 17:06 (counts, not timing). Files: results/prior/VT_verdicts.txt,
+  VT_<seq>_<mode>_fix0.5.jsonl and .npz, VT_driver.out.
+- Medians over all scans (iterations median / p90 / max | rotation deviation rad | final correspondences | neighbour
+  points 1e6 | odometry-only ATE m), adaptive vs fixed 0.5 m:
+  - 2012-04-29 cv: 46 / 77 / 228 | 0.0376 | 2243 | 24.5 | 4.61 vs 58 / 105 / 392 | 0.0376 | 2242 | 30.5 | 4.05.
+  - 2012-04-29 imu: 40 / 68 / 265 | 0.0196 | 2243 | 21.1 | 1.33 vs 46 / 83 / 388 | 0.0194 | 2242 | 24.1 | 1.14.
+  - KITTI 00 cv: 16 / 24 / 48 | 0.0032 | 1483 | 3.43 | 3.50 vs 16 / 24 / 55 | 0.0032 | 1483 | 3.45 | 3.40.
+- VT1 NOT MET: the fixed 0.5 m threshold raises NCLT median iterations by 26% (46 -> 58) instead of lowering them
+  (+15% with the imu guess, 40 -> 46).
+- VT2 MET: KITTI 00 unchanged (16 -> 16).
+- Acceptance (VT1 not met): "neither a better guess nor a KITTI-like threshold removes NCLT's extra iterations; the
+  cause stays open". The fixed threshold widens the 2012-04-29 - KITTI 00 gap (cv) by 40%; with the imu guess it
+  removes none of it.
+- Descriptive (not judged, single runs): the number of final correspondences is the same under both thresholds (almost
+  every downsampled point lies within 1.5 m at convergence), so the threshold mainly changes the kernel's weighting,
+  not which points are used; odometry-only ATE is slightly lower with the fixed threshold.
+- Consequence for the paper: the chain "poor guess -> wide adaptive threshold -> more iterations" is not supported by
+  intervention (V and V-th) and should be dropped. Supported: NCLT needs 2.2-3.3x the iterations and 1.6-1.7x the
+  neighbour points per query (C); ICP is 95% of NCLT scan time against 67% on KITTI (K stages); capping iterations
+  makes NCLT real time at ~4x drift (K); a better prior improves odometry accuracy 2-3x but not the iterations (V).
+  What drives the extra iterations is open.
