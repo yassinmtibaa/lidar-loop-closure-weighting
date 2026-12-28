@@ -1436,3 +1436,8 @@ Implementation and gates only. No H accuracy run and no T timing block has been 
 - Motion-prior configuration P: not run. Decided before K started (2026-12-28 ~13:30), logged now: V on 2012-04-29
   showed the oracle guess cuts median iterations only 46 -> 41 (-11%) and the gyro guess 46 -> 40 (-13%), so the
   expected time saving is far below the two knobs tested; no amendment was registered.
+
+## 2026-12-28: paper updated with experiment K (drafted before the V / V-th verdicts)
+- New Section "Trading accuracy for time" (H6 = K1-K6; table of D/S2/C20), stage timings added to "Where the time
+  goes", abstract (147 words), RQ, contributions, discussion resource axis, verdict table, limitations, conclusion.
+  The motion-prior sentence in the discussion and the "Why NCLT is slower" wording wait for V / V-th.

@@ -32,12 +32,13 @@ Deadline Misses and the Cost of Pose-Graph Weighting in a LiDAR SLAM Pipeline on
 
 \abstract{LiDAR SLAM on a mobile robot must process each scan within the scan period, often on a few CPU
 cores, yet open-source systems are mostly evaluated for accuracy alone. We measure the per-scan execution time of
-KISS-SLAM on two and four cores at a fixed clock, on KITTI and NCLT, and ask what causes deadline misses and what
-pose-graph information weighting costs and buys. Timing predictions were registered before the runs. On KITTI,
-0.7--6\% of scans exceed the 100\,ms period; on four cores nearly all misses are scans that trigger loop-closure
-detection. On NCLT, whose scans arrive every 200\,ms, 1--33\% exceed that period, mostly in long runs of ordinary scans.
-Registration takes 75--97\% of the time; four cores lower median latency 1.4--1.8 times. A fixed rotation weight is
-free and restores local accuracy on KITTI; Hessian-based weights add under 5\% median latency without improving accuracy.}
+KISS-SLAM on two and four cores at a fixed clock, on KITTI and NCLT, with predictions registered before the runs. On
+KITTI, 0.7--6\% of scans exceed the 100\,ms period; on four cores nearly all misses trigger loop-closure detection. On
+NCLT, whose scans arrive every 200\,ms, 1--33\% exceed it, mostly in long runs. Registration takes 75--97\% of the
+time; four cores lower median latency 1.4--1.8 times. Pose-graph weightings cost almost nothing: a fixed rotation
+weight restores local accuracy on KITTI, and Hessian weights add under 5\% without improving it. Skipping every second
+scan halves the computation with mixed accuracy effects; capping ICP iterations meets NCLT's period but about
+quadruples its local error.}
 
 \keywords{LiDAR SLAM, execution time, deadline misses, resource-constrained robotics, pose-graph optimization,
 information matrix}
@@ -69,7 +70,8 @@ removes most of that cost. A weighting that changes accuracy is only useful on a
 \paragraph{Research question.} This paper is organized around one question:
 \begin{quote}
 \emph{How predictable is the per-scan execution time of a LiDAR SLAM pipeline on a core-restricted CPU, what
-causes its deadline misses, and how do pose-graph information weightings trade accuracy against computation?}
+causes its deadline misses, and how do pose-graph information weightings and simple compute settings trade accuracy
+against computation?}
 \end{quote}
 
 \paragraph{Hypotheses and post-hoc analyses.} Each hypothesis below summarizes predictions and acceptance rules
@@ -78,7 +80,8 @@ predictions were written when the study was still framed around accuracy; the wo
 of H1--H5 was written afterwards to organize this paper. The analyses of latency variability, consecutive misses,
 the split of time between pipeline stages, utilization and scan-arrival replays in Section~\ref{sec:timing} were
 added after the timing verdicts, from the same measurements and without new runs. They are labelled
-\emph{post hoc} wherever they appear and are descriptive, not tests.
+\emph{post hoc} wherever they appear and are descriptive, not tests. H6 was registered after the paper had been
+reframed around timing, before its runs.
 \begin{description}
   \item[H1 (deadlines).] With identity weights on two cores, the 99th-percentile per-scan latency stays under the
         100\,ms period on KITTI while the maximum exceeds it, and NCLT's 32-beam scans are processed faster than
@@ -94,6 +97,10 @@ added after the timing verdicts, from the same measurements and without new runs
   \item[H5 (Hessian weights, accuracy).] On the NCLT tuning sessions, untuned ICP-Hessian odometry weights give ATE
         within noise of identity weights but worse local accuracy, are within noise of the fixed weight, and yield
         under-confident covariances.
+  \item[H6 (compute settings).] On two cores, processing every second scan cuts total processing time by at least
+        40\% everywhere, leaves under 1\% (KITTI) and 5\% (NCLT) of scans over the doubled period, worsens KITTI
+        local error and leaves NCLT ATE within noise; capping ICP at 20 iterations cuts NCLT's mean per-scan time by
+        at least 25\%, changes KITTI's by under 10\%, and leaves NCLT accuracy within noise.
 \end{description}
 Table~\ref{tab:verdicts} in Section~\ref{sec:discussion} gives the verdict on each.
 
@@ -108,13 +115,16 @@ Table~\ref{tab:verdicts} in Section~\ref{sec:discussion} gives the verdict on ea
   \item a comparison of identity, fixed and ICP-Hessian information weights in run-time cost and in accuracy, with
         pre-registered predictions and a tuning/validation/test split, showing that the accuracy effects of the
         weighting come at no measurable computational cost and that the costlier geometry-dependent weights buy
-        nothing on our data.
+        nothing on our data;
+  \item a measured accuracy--computation trade-off for two compute settings, skipping scans and capping ICP
+        iterations, with registered predictions.
 \end{enumerate}
 
 \paragraph{Structure.} Section~\ref{sec:related} reviews related work and Section~\ref{sec:protocol} describes the
 pipeline, platform and protocol. Section~\ref{sec:timing} analyses execution time and deadline misses (H1),
 Section~\ref{sec:cost} the run-time cost of the weightings (H2), and Section~\ref{sec:accuracy} what the weightings
-change in accuracy (H3--H5). Section~\ref{sec:discussion} discusses the accuracy--computation trade-off, and
+change in accuracy (H3--H5), and Section~\ref{sec:knobs} what two compute settings trade (H6).
+Section~\ref{sec:discussion} discusses the accuracy--computation trade-off, and
 Sections~\ref{sec:limits} and~\ref{sec:conclusion} give limitations and conclusions.
 
 \section{Related work}\label{sec:related}
@@ -375,7 +385,10 @@ N 08-04 & 2 & 0.81--0.84 & 3.9--4.0 & 0.52--0.55 & 1.2--1.5\% & 44--138 & 2.0--2
 KITTI and 339--581\,ms on NCLT (two cores), whereas the pose-graph optimization takes under 1\,ms per closure. In all
 108 runs the slowest scan is a burst scan, so detection, not optimization, sets the maximum latency. Removing
 the burst from the scan's critical path, for example by running detection in a separate thread, would remove most
-KITTI misses at four cores; this was not tested.
+KITTI misses at four cores; this was not tested. Finer timers inside registration, added for the runs of
+Section~\ref{sec:knobs} (one default two-core run per sequence, descriptive), put the ICP iterations themselves at
+67\% of scan time on KITTI 00 and 05 (median 25\,ms per scan) and 95\% on NCLT 2012-04-29 (145\,ms); voxelization
+takes 10\% and 1.2\%, and every stage other than ICP is cheaper on NCLT than on KITTI.
 
 \begin{figure}[h]
 \centering
@@ -395,7 +408,8 @@ FIFO queue, the backlog at the end of the run is under one scan everywhere excep
 worst response time to minutes. With a latest-only policy, where a new scan replaces any scan waiting, the pipeline
 would skip 0.6--1.7\% of scans on KITTI, 2.0--11\% on NCLT with two cores and 0.35--1.5\% with four. These
 replays reuse the measured execution times; in a real paced run, skipping scans would lengthen the motion between
-registered scans and change both their cost and the accuracy, which was not measured.
+registered scans and change both their cost and the accuracy; Section~\ref{sec:knobs} measures a fixed skip of every
+second scan.
 
 \paragraph{Two versus four cores (post hoc).} Doubling the cores lowers the median latency 1.44--1.53 times on KITTI
 and 1.76--1.84 times on NCLT, and the p99 1.62--1.74 and 1.88--1.99 times. Registration, the multi-threaded stage, scales
@@ -596,6 +610,59 @@ Session & I & W & H & I & W & H \\
 \end{table}
 
 \FloatBarrier
+\section{Trading accuracy for time: skipping scans and capping ICP}\label{sec:knobs}
+
+\paragraph{Design (H6, registered).} The weightings cost the same, so they offer no trade-off
+(Section~\ref{sec:cost}). To measure one, we registered six predictions before a further experiment on two settings
+that a deployment could change. S2 processes every second scan, so KITTI is read at 5\,Hz and NCLT at 2.5\,Hz and the
+period of the processed stream doubles to 200 and 400\,ms; C20 caps ICP at 20 iterations per scan instead of the
+default 500. Each ran three times on KITTI 00 and 05 and NCLT 2012-04-29 (tuning data; the test sequence KITTI 08 is
+not used), on two cores with identity weights, under the protocol of Section~\ref{sec:protocol}. The baseline is the
+identity two-core runs of Section~\ref{sec:timing}; a check run of the instrumented build on KITTI 05 reproduced their
+median and p99 within 1.1\%. Misses are counted against the period of the processed stream. Table~\ref{tab:knobs}
+gives the results.
+
+\begin{table}[!ht]
+\caption{Two compute settings on two cores, identity weights, ranges over three runs. D: default (the identity
+two-core runs of Section~\ref{sec:timing}); S2: every second scan; C20: at most 20 ICP iterations. Total: summed
+per-scan processing time. $>T$: share of scans over the period of the processed stream (KITTI 100\,ms, NCLT 200\,ms;
+doubled under S2). KITTI~\%: KITTI translational error. N 04-29: NCLT 2012-04-29.}\label{tab:knobs}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrrrrrr}
+\toprule
+Seq. & Set. & Total (s) & Mean (ms) & p99 (ms) & $>T$ & ATE (m) & KITTI \% & Clos. \\
+\midrule
+K 00 & D & 181--187 & 39.9--41.3 & 91--101 & 0.9--1.0\% & 0.91--0.93 & 0.573--0.577 & 7 \\
+ & S2 & 95--96 & 42.0--42.4 & 165--168 & 0.6\% & 1.17 & 0.651 & 6 \\
+ & C20 & 176--178 & 38.7--39.1 & 72 & 0.7\% & 0.88--0.90 & 0.570--0.572 & 6 \\
+K 05 & D & 115--119 & 41.8--43.1 & 96--100 & 0.9--1.0\% & 0.66 & 0.517 & 5 \\
+ & S2 & 59--60 & 43.1--43.5 & 153--164 & 0.7\% & 0.60 & 0.456 & 5 \\
+ & C20 & 112--113 & 40.7--40.9 & 81--82 & 0.7\% & 0.64 & 0.504 & 5 \\
+N 04-29 & D & 2357--2368 & 182--183 & 560--567 & 32.6--33.1\% & 2.18--12.12 & 1.43--1.72 & 3 \\
+ & S2 & 960--969 & 148--150 & 447--456 & 1.7--1.9\% & 1.27--3.52 & 1.42--1.61 & 3 \\
+ & C20 & 1139--1156 & 87.9--89.2 & 182--194 & 0.4--0.8\% & 20.0--24.6 & 5.77--6.83 & 1--2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Skipping scans.} S2 cuts total processing time by 48\% on KITTI 00, 49\% on 05 and 59\% on NCLT (predicted:
+at least 40\%; met), and 0.6--0.7\% of KITTI scans and 1.7--1.9\% of NCLT scans exceed the doubled period (predicted:
+under 1\% and 5\%; met). Each KITTI scan does not become cheaper: with twice the motion between processed scans, the
+mean per-scan time rises 2--4\% and the p99 60--74\%, and the doubled period absorbs this. The predicted loss of KITTI
+local accuracy appeared on 00 (0.573--0.577\% to 0.651\%) but not on 05, where the error fell (0.517\% to 0.456\%), so
+that prediction is not met. On NCLT the ATE stays within the run-to-run spread (met), which is weak evidence, because the
+default spread is wide (2.18--12.12\,m).
+
+\paragraph{Capping ICP.} C20 cuts NCLT's mean per-scan time by 51\% (182 to 88\,ms) and its share of scans over the
+200\,ms period from 33\% to under 1\%, and changes KITTI's mean by $-4\%$, under the predicted 10\% and also under the
+5\% threshold of the timing rule, so it is not counted as a speed-up on KITTI (met). On KITTI the cap lowers the p99 by
+17--25\% and leaves the local error within 3\%. On NCLT it does not leave accuracy alone, as predicted, but loses most
+of it: ATE 20.0--24.6\,m against 2.18--12.12\,m, local error 5.8--6.8\% against 1.4--1.7\%, and one or two loop
+closures instead of three (not met). Read descriptively, NCLT's extra ICP iterations are not wasted; they do work that
+the estimate needs.
+
+\FloatBarrier
 \section{Discussion: the accuracy--computation trade-off}\label{sec:discussion}
 
 \begin{table}[!ht]
@@ -611,6 +678,7 @@ H2 & Fixed $W$ free at run time; Hessian measurably costlier, by less than 20\% 
 H3 & Identity weights make loop closure cost local accuracy; fixed $W$ fixes it on held-out KITTI & Supported (05, 08); 06 not recovered \\
 H4 & Same $W$ improves NCLT test local error, no session ATE more than 10\% worse & \textbf{Not met} \\
 H5 & Untuned Hessian weights: ATE as identity, worse local error, as fixed $W$, under-confident & Partly: ATE and under-confidence met; better than neither I nor $W$ \\
+H6 & Every 2nd scan: $\ge$40\% less compute, few misses, worse KITTI error, NCLT ATE kept; ICP cap: NCLT $\ge$25\% faster, accuracy kept & Partly: four of six met; KITTI error worse on 00 only; the cap loses NCLT accuracy \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -633,9 +701,13 @@ latency scales poorly with cores, extra cores do not remove the burst misses; mo
 price of delayed closures. On data like NCLT with two cores, where the load reaches 0.91 of the period and misses come in
 runs of hundreds of scans, a pipeline that must stay current has to skip scans; the replay suggests up to 11\%. On NCLT, the analysis points to the motion guess, which is poor mainly because of the platform's motion; a better
 motion prior, for example from an IMU, might lower the registration cost more than processing the full 10\,Hz stream
-would, but neither was tested. Skipping scans, or lowering the registration cost per scan, trades accuracy for
-timeliness, and that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces. We did
-not measure it.
+would, but neither was tested. Skipping scans or lowering the registration cost per scan trades accuracy for timeliness, and
+that trade-off, not the weighting, is the one a deployment on a constrained CPU actually faces.
+Section~\ref{sec:knobs} measured two such settings. Skipping every second scan halves the computation on both
+datasets and keeps nearly all scans within the doubled period, with small accuracy changes of either sign on KITTI.
+Capping ICP iterations is nearly free on KITTI and makes NCLT timely, but there it costs most of the accuracy, so
+NCLT's extra iterations do work the estimate needs. Neither setting dominates: which one to choose depends on the
+data, and only measuring both on the target data shows it.
 
 \paragraph{Predictability.} The pipeline's timing is input-dependent. Per-scan cost varies by a factor of three to four
 between the median and the 99th percentile, and on NCLT it stays above the period for up to 1.5 minutes at a time. Average
@@ -658,7 +730,8 @@ NCLT stream; a pipeline reading every 10\,Hz revolution would face a 100\,ms per
 scans, which we did not measure. The cause of NCLT's higher registration cost is only partly established: the registered workload
 predictions explain its direction but not its size, the link from the motion guess to the extra iterations is post hoc,
 and the test that attributes the poor guess mainly to the platform's motion rather than the 5\,Hz stream is indirect
-(no 10\,Hz NCLT lidar run; smoothed ground truth) and had one of its three predictions fail. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
+(no 10\,Hz NCLT lidar run; smoothed ground truth) and had one of its three predictions fail. The compute settings of Section~\ref{sec:knobs} were tested on tuning data only, on one
+NCLT session whose default ATE varies widely between runs, and a motion prior was not tested as a third setting. On the accuracy side, the KITTI results come from one sensor and one SLAM system, the effect is large on two
 sequences (05 and 08) and small elsewhere, $W$ was chosen from three candidates, and on NCLT the fix did not pass its
 test criterion. The Hessian weights were tested untuned, on NCLT tuning sessions only, with our own propagation for
 local-map factors, and their clamp bound far more often than predicted. KISS-SLAM is not fully repeatable, and three
@@ -674,7 +747,8 @@ time goes into scan registration; on NCLT it needs two to three times more ICP i
 map, which the registered counts explain in direction but not in full size, and the longest scans are those that trigger loop-closure detection, not
 pose-graph optimization; extra cores help registration but not detection. Pose-graph information weighting, by
 contrast, is not a timing concern: a fixed rotation weight costs nothing and, on KITTI, restores the local accuracy
-that loop closure takes away, while the untuned per-scan Hessian weights we tested cost under 5\% and improved nothing on our data. For a robot with a
+that loop closure takes away, while the untuned per-scan Hessian weights we tested cost under 5\% and improved nothing on our data. Of two compute settings, skipping every second scan halves the computation with mixed
+accuracy effects, while capping ICP iterations makes NCLT timely at about four times its local error. For a robot with a
 fixed time budget, the decisions that matter are how much CPU to give registration, whether closure detection may
 delay a scan, and what to do with scans that cannot be processed in time.
 
